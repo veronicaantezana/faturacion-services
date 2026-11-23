@@ -38,9 +38,10 @@ public final class EmitirFactura {
         if (!reserva.nueva()) return consultar(reserva.id());
         Factura factura = regla.construir(reserva.id(), reserva.numero(), OffsetDateTime.now(clock), emisorFactura, solicitud);
         if (solicitud.idEmpresa() != null) {
-            MapeoParametrosFeel.Codigos codigos = mapeo.consultar(solicitud.idEmpresa(),
-                    solicitud.cliente().tipoDocumento(), solicitud.metodoPago(),
-                    solicitud.codigoMoneda() == null ? 1 : solicitud.codigoMoneda());
+            MapeoParametrosFeel.Codigos codigos = "NOTA_CREDITO_DEBITO".equals(solicitud.tipo())
+                    ? mapeo.consultarDocumento(solicitud.idEmpresa(), solicitud.cliente().tipoDocumento())
+                    : mapeo.consultar(solicitud.idEmpresa(), solicitud.cliente().tipoDocumento(),
+                    solicitud.metodoPago(), solicitud.codigoMoneda() == null ? 1 : solicitud.codigoMoneda());
             factura = factura.conCodigosEmision(codigos.tipoDocumento(), codigos.metodoPago(),
                     codigos.moneda(), codigos.codigoSistema());
         }

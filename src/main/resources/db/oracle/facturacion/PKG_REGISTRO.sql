@@ -50,6 +50,13 @@ CREATE OR REPLACE PACKAGE FACTURACION.PKG_REGISTRO AS
         pOutDesError              OUT VARCHAR2
     );
 
+    PROCEDURE SPR_LISTAR_EMPRESAS_POR_SECTOR (
+        pInCodigoSector           IN NUMBER,
+        pOutDatos                 OUT SYS_REFCURSOR,
+        pOutCodError              OUT NUMBER,
+        pOutDesError              OUT VARCHAR2
+    );
+
     PROCEDURE SPR_OBTENER_CODIGOS_EMISION (
         pInIdEmpresa              IN NUMBER,
         pInTipoDocumento          IN VARCHAR2,
@@ -376,6 +383,41 @@ CREATE OR REPLACE PACKAGE BODY FACTURACION.PKG_REGISTRO AS
             OPEN pOutDatos FOR SELECT NULL AS ID_EMPRESA FROM DUAL WHERE 1 = 0;
     END SPR_LISTAR_EMPRESAS_POR_ACTIVIDAD;
 
+    PROCEDURE SPR_LISTAR_EMPRESAS_POR_SECTOR (
+        pInCodigoSector IN NUMBER,
+        pOutDatos       OUT SYS_REFCURSOR,
+        pOutCodError    OUT NUMBER,
+        pOutDesError    OUT VARCHAR2
+    ) IS
+    BEGIN
+        pOutCodError := 0;
+        pOutDesError := 'OK';
+        IF pInCodigoSector IS NULL OR pInCodigoSector <= 0 THEN
+            RAISE_APPLICATION_ERROR(-20001, 'Falta el documento sector');
+        END IF;
+
+        OPEN pOutDatos FOR
+            SELECT DISTINCT e.ID_EMPRESA, e.NIT, e.NOMBRE, e.ESTADO, e.MODALIDAD, e.CODIGO_AUTORIZACION,
+                   e.KEY_NAME, e.CODIGO_SISTEMA, e.ADMIN_SEQUENCE, e.ADMIN_SEQ_NOTA, e.LAST_USER, e.LAST_STAMP,
+                   e.ENVIAR_CORREO, e.COMPLETAR_DATOS, e.URL_DESCARGA, e.DEST_NOTIFICACION, e.DOC_SECTOR_VALIDATE,
+                   e.GENERAR_PDF, e.TOKEN_ENABLED, e.CORREO_INDIVIDUAL, e.PLAN_VIGENTE, e.PERIODO_PAGO,
+                   e.MAX_FACTURAS, e.CONCILIACION, e.NOMBRECOMERCIAL, e.FUNCIONALIDA,
+                   CAST(NULL AS NUMBER) AS GENERAR_PDF_COD_SISTEMA
+              FROM FACTURACION.F_EMPRESA e
+              JOIN FACTURACION.F_ACT_ECONOMICA a
+                ON a.ID_EMPRESA = e.ID_EMPRESA
+               AND a.ENABLED = 1
+              JOIN FACTURACION.F_DOC_SECTOR d
+                ON d.ID_ACT_ECONOMICA = a.ID_ACT_ECONOMICA
+             WHERE TRIM(TO_CHAR(d.CODIGO)) = TRIM(TO_CHAR(pInCodigoSector))
+             ORDER BY e.ID_EMPRESA;
+    EXCEPTION
+        WHEN OTHERS THEN
+            pOutCodError := SQLCODE;
+            pOutDesError := SQLERRM;
+            OPEN pOutDatos FOR SELECT NULL AS ID_EMPRESA FROM DUAL WHERE 1 = 0;
+    END SPR_LISTAR_EMPRESAS_POR_SECTOR;
+
     FUNCTION fun_codigo_erp (
         pInIdEmpresa IN NUMBER,
         pInParamTbz  IN VARCHAR2,
@@ -449,8 +491,12 @@ CREATE OR REPLACE PACKAGE BODY FACTURACION.PKG_REGISTRO AS
         END IF;
 
         pOutTipoDocumento := fun_codigo_erp(pInIdEmpresa, 'TIPO_DOCUMENTO_IDENTIDAD', pInTipoDocumento);
-        pOutMetodoPago := fun_codigo_erp(pInIdEmpresa, 'METODO_PAGO', pInMetodoPago);
-        pOutMoneda := fun_codigo_erp(pInIdEmpresa, 'TIPO_MONEDA', pInMoneda);
+        IF pInMetodoPago IS NOT NULL AND TRIM(pInMetodoPago) IS NOT NULL THEN
+            pOutMetodoPago := fun_codigo_erp(pInIdEmpresa, 'METODO_PAGO', pInMetodoPago);
+        END IF;
+        IF pInMoneda IS NOT NULL AND TRIM(pInMoneda) IS NOT NULL THEN
+            pOutMoneda := fun_codigo_erp(pInIdEmpresa, 'TIPO_MONEDA', pInMoneda);
+        END IF;
     EXCEPTION
         WHEN NO_DATA_FOUND THEN
             pOutCodError := -20001;

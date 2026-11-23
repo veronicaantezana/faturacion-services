@@ -55,7 +55,10 @@ public class EmpresaController {
     }
 
     @GetMapping
-    public List<EmpresaResponse> listar(@RequestParam(value = "actividades", required = false) String actividades) {
+    public List<EmpresaResponse> listar(
+            @RequestParam(value = "actividades", required = false) String actividades,
+            @RequestParam(value = "sector", required = false) Integer sector) {
+        if (sector != null) return empresas.listarPorSector(sector);
         if (actividades == null || actividades.isBlank()) return empresas.listar();
         return empresas.listarPorActividades(actividades);
     }

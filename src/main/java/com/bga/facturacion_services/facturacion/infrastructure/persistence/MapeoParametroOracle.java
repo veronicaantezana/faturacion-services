@@ -47,6 +47,28 @@ public final class MapeoParametroOracle implements MapeoParametrosFeel {
         }
     }
 
+    public Codigos consultarDocumento(long idEmpresa, int tipoDocumento) {
+        try (Connection con = oracle.getConnection();
+             CallableStatement llamada = con.prepareCall(LLAMADA)) {
+            llamada.setLong(1, idEmpresa);
+            llamada.setString(2, String.valueOf(tipoDocumento));
+            llamada.setNull(3, Types.VARCHAR);
+            llamada.setNull(4, Types.VARCHAR);
+            llamada.registerOutParameter(5, Types.VARCHAR);
+            llamada.registerOutParameter(6, Types.VARCHAR);
+            llamada.registerOutParameter(7, Types.VARCHAR);
+            llamada.registerOutParameter(8, Types.VARCHAR);
+            llamada.registerOutParameter(9, Types.NUMERIC);
+            llamada.registerOutParameter(10, Types.VARCHAR);
+            llamada.execute();
+            int codigo = llamada.getInt(9);
+            if (llamada.wasNull() || codigo != 0) throw fallo(codigo, llamada.getString(10));
+            return new Codigos(texto(llamada, 5), null, null, texto(llamada, 8));
+        } catch (SQLException ex) {
+            throw new IllegalStateException("No se pudo leer el mapeo de parametros", ex);
+        }
+    }
+
     public List<MetodoPagoMapeado> listarMetodosPago(long idEmpresa) {
         try (Connection con = oracle.getConnection();
              CallableStatement llamada = con.prepareCall(LISTAR_METODOS)) {

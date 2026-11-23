@@ -58,6 +58,67 @@ class DocumentosFeelTest {
         assertThat(json.get("codigoTipoFactura").asInt()).isEqualTo(2);
     }
 
+    @Test
+    void entidadFinancieraUsaSuClaveYElArrendamiento() throws Exception {
+        var solicitud = new SolicitudFactura("ENTIDAD_FINANCIERA",
+                new Factura.Cliente(1, "123", null, "Cliente"), 1, "admin",
+                List.of(new Factura.Item("P1", "99100", "641100", "Comision", 58,
+                        BigDecimal.ONE, new BigDecimal("100.00"), null)),
+                null, null, null, null, null, 1, BigDecimal.ONE, null, null, null, 15,
+                FeelMetadata.entidadFinanciera(new BigDecimal("25.00")),
+                null, "123", "EMPRESA", "La Paz", "Dir", null, null);
+        var factura = new com.bga.facturacion_services.facturacion.domain.EntidadFinanciera().construir(
+                UUID.randomUUID(), 1, OffsetDateTime.parse("2026-11-05T12:00:00-04:00"),
+                new Factura.Emisor("123", "EMPRESA", "La Paz", "Dir", 0, 0), solicitud);
+        var armador = new ArmadorSobreFeel(new RegistroDocumentosFeel(List.of(
+                new FeelCompraVentaDocumento(), new FeelNotaMonedaExtranjeraDocumento(),
+                new FeelEntidadFinancieraDocumento())));
+        var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(
+                armador.armar(factura, "SIST", 1, false)));
+        var cabecera = json.get("facturaEntidadFinanciera").get("cabecera");
+        var nombres = new java.util.ArrayList<String>();
+        cabecera.fieldNames().forEachRemaining(nombres::add);
+        assertThat(nombres).containsSubsequence(
+                "numeroTarjeta", "montoTotalArrendamientoFinanciero", "montoTotal", "montoTotalSujetoIva");
+        assertThat(nombres).doesNotContain("montoGiftCard");
+        assertThat(cabecera.get("montoTotalArrendamientoFinanciero").decimalValue()).isEqualByComparingTo("25.00");
+        assertThat(cabecera.get("codigoDocumentoSector").asInt()).isEqualTo(15);
+        assertThat(json.get("facturaCompraVenta").isNull()).isTrue();
+        assertThat(json.get("codigoTipoFactura").asInt()).isEqualTo(1);
+    }
+
+    @Test
+    void notaCreditoDebitoReferenciaLaFacturaOriginal() throws Exception {
+        var datos = new com.bga.facturacion_services.facturacion.domain.DatosNotaCredito(
+                50L, "CUFORIGINAL", OffsetDateTime.parse("2026-10-01T08:00:00-04:00"),
+                new BigDecimal("100.00"), null, null, null);
+        var solicitud = new SolicitudFactura("NOTA_CREDITO_DEBITO",
+                new Factura.Cliente(1, "123", null, "Cliente"), 0, "admin",
+                List.of(new Factura.Item("P1", "99100", "641100", "Devolucion", 58,
+                        BigDecimal.ONE, new BigDecimal("80.00"), null)),
+                null, null, null, null, null, null, null, null, null, null, 24,
+                FeelMetadata.notaCreditoDebito(datos),
+                null, "123", "EMPRESA", "La Paz", "Dir", null, null);
+        var factura = new com.bga.facturacion_services.facturacion.domain.NotaCreditoDebito().construir(
+                UUID.randomUUID(), 8, OffsetDateTime.parse("2026-11-05T12:00:00-04:00"),
+                new Factura.Emisor("123", "EMPRESA", "La Paz", "Dir", 0, 0), solicitud);
+        var armador = new ArmadorSobreFeel(new RegistroDocumentosFeel(List.of(
+                new FeelCompraVentaDocumento(), new FeelNotaCreditoDebitoDocumento())));
+        var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(
+                armador.armar(factura, "SIST", 1, false)));
+        var cabecera = json.get("notaCreditoDebito").get("cabecera");
+        assertThat(cabecera.get("numeroNotaCreditoDebito").asInt()).isEqualTo(8);
+        assertThat(cabecera.get("numeroFactura").asInt()).isEqualTo(50);
+        assertThat(cabecera.get("numeroAutorizacionCuf").asText()).isEqualTo("CUFORIGINAL");
+        assertThat(cabecera.get("montoTotalDevuelto").decimalValue()).isEqualByComparingTo("80.00");
+        assertThat(cabecera.get("montoEfectivoCreditoDebito").decimalValue()).isEqualByComparingTo("10.40");
+        assertThat(cabecera.get("codigoDocumentoSector").asInt()).isEqualTo(24);
+        assertThat(cabecera.has("codigoMetodoPago")).isFalse();
+        assertThat(json.get("notaCreditoDebito").get("detalle").get(0).get("codigoDetalleTransaccion").asInt()).isEqualTo(2);
+        assertThat(json.get("codigoTipoFactura").asInt()).isEqualTo(3);
+        assertThat(json.get("facturaCompraVenta").isNull()).isTrue();
+    }
+
     private Factura facturaSector1() {
         var solicitud = new SolicitudFactura("COMPRA_VENTA", new Factura.Cliente(1, "123", null, "Cliente"),
                 1, "admin", List.of(new Factura.Item("P1", "99100", "620000", "Producto", 58,

@@ -17,7 +17,7 @@ public record EmitirCompraVentaRequest(
         @Size(max = 10) String complemento,
         @NotBlank @Size(max = 250) String nombreRazonSocial,
         @Size(max = 120) String correoCliente,
-        @NotNull @Min(1) Integer codigoMetodoPago,
+        @Min(1) Integer codigoMetodoPago,
         @Size(max = 30) String numeroTarjeta,
         @Min(1) Integer codigoMoneda,
         @DecimalMin(value = "0", inclusive = false) BigDecimal tipoCambio,
@@ -35,6 +35,12 @@ public record EmitirCompraVentaRequest(
         Integer codigoTipoOperacion,
         @DecimalMin(value = "0", inclusive = false) BigDecimal tipoCambioOficial,
         @Size(max = 10) String codigoMonedaCatalogo,
+        @DecimalMin("0") @Digits(integer = 14, fraction = 2) BigDecimal montoTotalArrendamientoFinanciero,
+        @Min(1) Long numeroFacturaOriginal,
+        @Size(max = 100) String numeroAutorizacionCuf,
+        @Size(max = 30) String fechaEmisionFactura,
+        @DecimalMin(value = "0", inclusive = false) @Digits(integer = 14, fraction = 2) BigDecimal montoTotalOriginal,
+        @DecimalMin("0") @Digits(integer = 14, fraction = 2) BigDecimal montoDescuentoCreditoDebito,
         @NotNull @Min(1) Long idEmpresa,
         @NotBlank @Size(max = 20) String nitEmisor,
         @NotBlank @Size(max = 250) String razonSocialEmisor,
@@ -57,17 +63,28 @@ public record EmitirCompraVentaRequest(
 
     public SolicitudFactura toDomain() {
         int sector = codigoDocumentoSector == null ? 1 : codigoDocumentoSector;
-        if (sector != 1 && sector != 9)
-            throw new IllegalArgumentException("Sectores soportados: 1 compra-venta y 9 nota moneda extranjera");
-        String tipo = sector == 9 ? "NOTA_MONEDA_EXTRANJERA" : "COMPRA_VENTA";
-        FeelMetadata feel = sector == 9
-                ? FeelMetadata.notaMonedaExtranjera(idDocFiscalErp, Boolean.TRUE.equals(esLote), idLoteErp,
-                ingresoDiferenciaCambio, codigoTipoOperacion == null ? 2 : codigoTipoOperacion,
-                tipoCambioOficial, codigoMonedaCatalogo)
-                : FeelMetadata.compraVenta();
+        if (sector != 1 && sector != 9 && sector != 15 && sector != 24)
+            throw new IllegalArgumentException("Sectores soportados: 1 compra-venta, 9 nota moneda extranjera, 15 entidad financiera y 24 nota credito-debito");
+        int pago = codigoMetodoPago == null ? 0 : codigoMetodoPago;
+        if (sector != 24 && pago < 1)
+            throw new IllegalArgumentException("El metodo de pago es obligatorio");
+        String tipo = switch (sector) {
+            case 9 -> "NOTA_MONEDA_EXTRANJERA";
+            case 15 -> "ENTIDAD_FINANCIERA";
+            case 24 -> "NOTA_CREDITO_DEBITO";
+            default -> "COMPRA_VENTA";
+        };
+        FeelMetadata feel = switch (sector) {
+            case 9 -> FeelMetadata.notaMonedaExtranjera(idDocFiscalErp, Boolean.TRUE.equals(esLote), idLoteErp,
+                    ingresoDiferenciaCambio, codigoTipoOperacion == null ? 2 : codigoTipoOperacion,
+                    tipoCambioOficial, codigoMonedaCatalogo);
+            case 15 -> FeelMetadata.entidadFinanciera(montoTotalArrendamientoFinanciero);
+            case 24 -> FeelMetadata.notaCreditoDebito(datosNota());
+            default -> FeelMetadata.compraVenta();
+        };
         return new SolicitudFactura(tipo,
                 new Factura.Cliente(codigoTipoDocumentoIdentidad, numeroDocumento.trim(), complemento, nombreRazonSocial.trim()),
-                codigoMetodoPago, usuario.trim(),
+                pago, usuario.trim(),
                 items.stream().map(i -> new Factura.Item(i.codigoProducto().trim(), String.valueOf(i.codigoProductoSin()),
                         i.actividadEconomica() == null ? "" : i.actividadEconomica().trim(), i.descripcion().trim(),
                         i.unidadMedida(), i.cantidad(), i.precioUnitario(), i.montoDescuento(), i.numeroSerie(), i.numeroImei())).toList(),
@@ -75,5 +92,23 @@ public record EmitirCompraVentaRequest(
                 codigoMoneda, tipoCambio, montoGiftCard, codigoExcepcion, cafc, sector, feel,
                 sector == 9 ? java.math.BigDecimal.ZERO.setScale(2) : null,
                 nitEmisor, razonSocialEmisor, municipio, direccion, telefono, idEmpresa);
+    }
+
+    private com.bga.facturacion_services.facturacion.domain.DatosNotaCredito datosNota() {
+        if (numeroFacturaOriginal == null || numeroAutorizacionCuf == null || numeroAutorizacionCuf.isBlank()
+                || fechaEmisionFactura == null || fechaEmisionFactura.isBlank() || montoTotalOriginal == null)
+            throw new IllegalArgumentException("Falta el numero, el CUF, la fecha o el monto de la factura original");
+        String texto = fechaEmisionFactura.trim();
+        java.time.OffsetDateTime fecha;
+        try {
+            fecha = texto.length() == 16
+                    ? java.time.LocalDateTime.parse(texto).atOffset(java.time.ZoneOffset.ofHours(-4))
+                    : java.time.OffsetDateTime.parse(texto);
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new IllegalArgumentException("La fecha de la factura original es invalida");
+        }
+        return new com.bga.facturacion_services.facturacion.domain.DatosNotaCredito(
+                numeroFacturaOriginal, numeroAutorizacionCuf.trim(), fecha, montoTotalOriginal,
+                montoDescuentoCreditoDebito, null, null);
     }
 }

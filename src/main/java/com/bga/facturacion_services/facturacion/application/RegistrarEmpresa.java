@@ -22,6 +22,11 @@ public class RegistrarEmpresa {
         return empresas.listarPorActividades(actividadesNormalizadas(actividades));
     }
 
+    public List<EmpresaResponse> listarPorSector(int codigoSector) {
+        if (codigoSector <= 0) throw new IllegalArgumentException("Documento sector invalido");
+        return empresas.listarPorSector(codigoSector);
+    }
+
     static String actividadesNormalizadas(String actividades) {
         if (actividades == null || actividades.isBlank()) {
             throw new IllegalArgumentException("Faltan las actividades");

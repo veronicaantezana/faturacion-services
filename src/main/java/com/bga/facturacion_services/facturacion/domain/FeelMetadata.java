@@ -15,10 +15,12 @@ public record FeelMetadata(
         Integer codigoTipoOperacion,
         BigDecimal tipoCambioOficial,
         String codigoMonedaCatalogo,
-        String codigoMetodoPagoErp) {
+        String codigoMetodoPagoErp,
+        BigDecimal montoTotalArrendamientoFinanciero,
+        DatosNotaCredito notaCreditoDebito) {
 
   public static FeelMetadata compraVenta() {
-    return new FeelMetadata(1, null, false, "0", false, null, null, null, null, null, null, null);
+    return new FeelMetadata(1, null, false, "0", false, null, null, null, null, null, null, null, null, null);
   }
 
   public static FeelMetadata notaMonedaExtranjera(
@@ -42,13 +44,25 @@ public record FeelMetadata(
             codigoTipoOperacion,
             tipoCambioOficial,
             codigoMonedaCatalogo,
+            null,
+            null,
             null);
+  }
+
+  public static FeelMetadata entidadFinanciera(BigDecimal montoTotalArrendamientoFinanciero) {
+    return new FeelMetadata(1, null, false, "0", false, null, null, null, null, null, null, null,
+            montoTotalArrendamientoFinanciero, null);
+  }
+
+  /** El 3 es el tipo de factura documento de ajuste. El 24 viaja en codigoDocumentoSector. */
+  public static FeelMetadata notaCreditoDebito(DatosNotaCredito nota) {
+    return new FeelMetadata(3, null, false, "0", false, null, null, null, null, null, null, null, null, nota);
   }
 
   public FeelMetadata conCodigosErp(String moneda, String metodoPago) {
     return new FeelMetadata(codigoTipoFactura, idDocFiscalErp, esLote, idLoteErp, ultFacturaLote, eventoId,
             numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
-            moneda, metodoPago);
+            moneda, metodoPago, montoTotalArrendamientoFinanciero, notaCreditoDebito);
   }
 
   public int codigoTipoFactura(int porDefecto) {

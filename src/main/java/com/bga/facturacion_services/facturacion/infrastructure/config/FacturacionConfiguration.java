@@ -18,6 +18,8 @@ import java.util.List;
 public class FacturacionConfiguration {
     @Bean ReglaFactura compraVenta() { return new CompraVenta(); }
     @Bean ReglaFactura notaMonedaExtranjera() { return new NotaMonedaExtranjera(); }
+    @Bean ReglaFactura entidadFinanciera() { return new EntidadFinanciera(); }
+    @Bean ReglaFactura notaCreditoDebito() { return new NotaCreditoDebito(); }
     @Bean RegistroDocumentosFeel registroFeel(List<DocumentoFeel> documentos) { return new RegistroDocumentosFeel(documentos); }
     @Bean ArmadorSobreFeel armadorFeel(RegistroDocumentosFeel registro) { return new ArmadorSobreFeel(registro); }
     @Bean Clock reloj() { return Clock.system(ZoneId.of("America/La_Paz")); }
