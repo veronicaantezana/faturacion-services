@@ -48,7 +48,7 @@ CREATE OR REPLACE PROCEDURE GANADERO.SPR_REGISTRAR_FACTURA_WEB (
     lDatFechaProceso       DATE;
 BEGIN
     /*========================================================================================
-        Autor      : canal web
+        Autor      : Ruth Veronica Antezana Espinoza
         Fecha      : 10/11/2026
         Descripcion: Alta de factura recibida desde Angular, sin asiento del core.
                      Inserta CI_FACTURA_COMPLEMENTO, CI_FACTURA_LINEA_COMPLEMENTO
@@ -76,7 +76,7 @@ BEGIN
         RAISE lExcError;
     END IF;
 
-    IF pInCodDocumentoSector NOT IN (1, 9, 15) THEN
+    IF pInCodDocumentoSector NOT IN (1, 9, 11, 15, 24) THEN
         lStrCodError := 'WEB002';
         lStrMensaje  := 'Codigo de documento sector no habilitado para el canal web';
         RAISE lExcError;

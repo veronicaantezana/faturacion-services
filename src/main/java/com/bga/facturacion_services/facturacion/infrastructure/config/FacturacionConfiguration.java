@@ -18,6 +18,7 @@ import java.util.List;
 public class FacturacionConfiguration {
     @Bean ReglaFactura compraVenta() { return new CompraVenta(); }
     @Bean ReglaFactura notaMonedaExtranjera() { return new NotaMonedaExtranjera(); }
+    @Bean ReglaFactura sectorEducativo() { return new SectorEducativo(); }
     @Bean ReglaFactura entidadFinanciera() { return new EntidadFinanciera(); }
     @Bean ReglaFactura notaCreditoDebito() { return new NotaCreditoDebito(); }
     @Bean RegistroDocumentosFeel registroFeel(List<DocumentoFeel> documentos) { return new RegistroDocumentosFeel(documentos); }

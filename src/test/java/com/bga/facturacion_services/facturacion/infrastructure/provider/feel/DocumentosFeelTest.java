@@ -88,6 +88,34 @@ class DocumentosFeelTest {
     }
 
     @Test
+    void sectorEducativoUsaFacturaColegio() throws Exception {
+        var solicitud = new SolicitudFactura("SECTOR_EDUCATIVO",
+                new Factura.Cliente(1, "123", null, "Apoderado"), 1, "admin",
+                List.of(new Factura.Item("P1", "99100", "850000", "Mensualidad", 57,
+                        BigDecimal.ONE, new BigDecimal("100.00"), null)),
+                null, null, null, null, null, 1, BigDecimal.ONE, null, null, null, 11,
+                FeelMetadata.sectorEducativo("ANA PEREZ", "MARZO 2026"),
+                null, "123", "COLEGIO", "Santa Cruz", "Dir", null, null);
+        var factura = new com.bga.facturacion_services.facturacion.domain.SectorEducativo().construir(
+                UUID.randomUUID(), 4, OffsetDateTime.parse("2026-11-05T12:00:00-04:00"),
+                new Factura.Emisor("123", "COLEGIO", "Santa Cruz", "Dir", 0, 0), solicitud);
+        var armador = new ArmadorSobreFeel(new RegistroDocumentosFeel(List.of(
+                new FeelCompraVentaDocumento(), new FeelSectorEducativoDocumento())));
+        var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(
+                armador.armar(factura, "SIST", 1, false)));
+        var cabecera = json.get("facturaColegio").get("cabecera");
+        var nombres = new java.util.ArrayList<String>();
+        cabecera.fieldNames().forEachRemaining(nombres::add);
+        assertThat(nombres).containsSubsequence(
+                "codigoCliente", "nombreEstudiante", "periodoFacturado", "codigoMetodoPago", "numeroTarjeta", "montoTotal");
+        assertThat(cabecera.get("nombreEstudiante").asText()).isEqualTo("ANA PEREZ");
+        assertThat(cabecera.get("periodoFacturado").asText()).isEqualTo("MARZO 2026");
+        assertThat(cabecera.get("codigoDocumentoSector").asInt()).isEqualTo(11);
+        assertThat(json.get("facturaCompraVenta").isNull()).isTrue();
+        assertThat(json.get("codigoTipoFactura").asInt()).isEqualTo(1);
+    }
+
+    @Test
     void notaCreditoDebitoReferenciaLaFacturaOriginal() throws Exception {
         var datos = new com.bga.facturacion_services.facturacion.domain.DatosNotaCredito(
                 50L, "CUFORIGINAL", OffsetDateTime.parse("2026-10-01T08:00:00-04:00"),

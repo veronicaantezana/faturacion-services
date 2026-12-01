@@ -7,6 +7,7 @@ import com.bga.facturacion_services.facturacion.application.sucursal.RegistrarSu
 import com.bga.facturacion_services.facturacion.application.EmitirFactura.FacturaNoEncontrada;
 import com.bga.facturacion_services.facturacion.infrastructure.persistence.JpaFacturaStore.Conflicto;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.CatalogoProductosFeel.CatalogoNoDisponible;
+import com.bga.facturacion_services.facturacion.infrastructure.provider.FeelClienteHttp.FeelRechazoException;
 import com.bga.facturacion_services.facturacion.infrastructure.rest.EmisionCompraVentaController.EmisionNoConfirmada;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
@@ -39,6 +40,10 @@ public class ApiExceptionHandler extends ResponseEntityExceptionHandler {
     ProblemDetail noConfirmada(EmisionNoConfirmada ex) { return problema(503, ex.getMessage()); }
     @ExceptionHandler(CatalogoNoDisponible.class)
     ProblemDetail catalogo(CatalogoNoDisponible ex) { return problema(502, ex.getMessage()); }
+    @ExceptionHandler(FeelRechazoException.class)
+    ProblemDetail feel(FeelRechazoException ex) { return problema(502, ex.getMessage()); }
+    @ExceptionHandler(IllegalStateException.class)
+    ProblemDetail estado(IllegalStateException ex) { return problema(500, ex.getMessage()); }
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(MethodArgumentNotValidException ex,
             HttpHeaders headers, HttpStatusCode status, WebRequest request) {

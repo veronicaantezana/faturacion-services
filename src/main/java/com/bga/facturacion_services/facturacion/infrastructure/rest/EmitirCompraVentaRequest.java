@@ -41,6 +41,8 @@ public record EmitirCompraVentaRequest(
         @Size(max = 30) String fechaEmisionFactura,
         @DecimalMin(value = "0", inclusive = false) @Digits(integer = 14, fraction = 2) BigDecimal montoTotalOriginal,
         @DecimalMin("0") @Digits(integer = 14, fraction = 2) BigDecimal montoDescuentoCreditoDebito,
+        @Size(max = 50) String nombreEstudiante,
+        @Size(max = 50) String periodoFacturado,
         @NotNull @Min(1) Long idEmpresa,
         @NotBlank @Size(max = 20) String nitEmisor,
         @NotBlank @Size(max = 250) String razonSocialEmisor,
@@ -63,13 +65,14 @@ public record EmitirCompraVentaRequest(
 
     public SolicitudFactura toDomain() {
         int sector = codigoDocumentoSector == null ? 1 : codigoDocumentoSector;
-        if (sector != 1 && sector != 9 && sector != 15 && sector != 24)
-            throw new IllegalArgumentException("Sectores soportados: 1 compra-venta, 9 nota moneda extranjera, 15 entidad financiera y 24 nota credito-debito");
+        if (sector != 1 && sector != 9 && sector != 11 && sector != 15 && sector != 24)
+            throw new IllegalArgumentException("Sectores soportados: 1 compra-venta, 9 nota moneda extranjera, 11 sector educativo, 15 entidad financiera y 24 nota credito-debito");
         int pago = codigoMetodoPago == null ? 0 : codigoMetodoPago;
         if (sector != 24 && pago < 1)
             throw new IllegalArgumentException("El metodo de pago es obligatorio");
         String tipo = switch (sector) {
             case 9 -> "NOTA_MONEDA_EXTRANJERA";
+            case 11 -> "SECTOR_EDUCATIVO";
             case 15 -> "ENTIDAD_FINANCIERA";
             case 24 -> "NOTA_CREDITO_DEBITO";
             default -> "COMPRA_VENTA";
@@ -78,6 +81,7 @@ public record EmitirCompraVentaRequest(
             case 9 -> FeelMetadata.notaMonedaExtranjera(idDocFiscalErp, Boolean.TRUE.equals(esLote), idLoteErp,
                     ingresoDiferenciaCambio, codigoTipoOperacion == null ? 2 : codigoTipoOperacion,
                     tipoCambioOficial, codigoMonedaCatalogo);
+            case 11 -> FeelMetadata.sectorEducativo(nombreEstudiante, periodoFacturado);
             case 15 -> FeelMetadata.entidadFinanciera(montoTotalArrendamientoFinanciero);
             case 24 -> FeelMetadata.notaCreditoDebito(datosNota());
             default -> FeelMetadata.compraVenta();

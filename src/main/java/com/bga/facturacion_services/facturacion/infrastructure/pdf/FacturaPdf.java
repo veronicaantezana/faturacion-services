@@ -35,6 +35,7 @@ public final class FacturaPdf {
     private static final Font TEXTO = new Font(Font.HELVETICA, 8, Font.NORMAL);
     private static final Font TEXTO_NEGRITA = new Font(Font.HELVETICA, 8, Font.BOLD);
     private static final Font TITULO = new Font(Font.HELVETICA, 14, Font.BOLD);
+    private static final Font TITULO_MONEDA = new Font(Font.HELVETICA, 11, Font.BOLD);
     private static final Font SUBTITULO = new Font(Font.HELVETICA, 8, Font.ITALIC);
     private static final Font CABECERA = new Font(Font.HELVETICA, 7, Font.BOLD);
     private static final Font LEYENDA = new Font(Font.HELVETICA, 7, Font.NORMAL);
@@ -68,6 +69,10 @@ public final class FacturaPdf {
 
     private static void escribir(Document documento, Factura factura, String cuf) throws Exception {
         documento.add(cabecera(factura, cuf));
+        if (factura.codigoDocumentoSector() == 9) {
+            escribirMonedaExtranjera(documento, factura, cuf);
+            return;
+        }
         documento.add(espacio(10));
         documento.add(centrado("FACTURA", TITULO));
         documento.add(centrado("(Con Derecho a Credito Fiscal)", SUBTITULO));
@@ -85,28 +90,58 @@ public final class FacturaPdf {
         documento.add(cierre(factura, cuf));
     }
 
+    private static void escribirMonedaExtranjera(Document documento, Factura factura, String cuf) throws Exception {
+        documento.add(espacio(8));
+        documento.add(centrado("FACTURA DE COMPRA Y VENTA DE MONEDA EXTRANJERA", TITULO_MONEDA));
+        documento.add(centrado("(Sin Derecho a Crédito Fiscal)", SUBTITULO));
+        documento.add(espacio(8));
+        documento.add(clienteMoneda(factura));
+        documento.add(espacio(8));
+        documento.add(detalleMoneda(factura));
+        documento.add(espacio(4));
+        documento.add(totalesMoneda(factura));
+        documento.add(espacio(14));
+        documento.add(centrado("ESTA FACTURA CONTRIBUYE AL DESARROLLO DEL PAÍS, EL USO ILÍCITO SERÁ SANCIONADO PENALMENTE DE ACUERDO A LEY", LEYENDA));
+        documento.add(espacio(6));
+        documento.add(centrado("Ley No.453: La entidad financiera tiene la obligacion de promover la educacion financiera.", LEYENDA));
+        documento.add(espacio(6));
+        documento.add(cierre(factura, cuf));
+    }
+
     private static PdfPTable cabecera(Factura factura, String cuf) {
-        var tabla = new PdfPTable(new float[]{58, 42});
+        var tabla = new PdfPTable(new float[]{50, 50});
         tabla.setWidthPercentage(100);
         var emisor = factura.emisor();
         var izquierda = new StringBuilder();
         izquierda.append(emisor.razonSocial() == null ? "" : emisor.razonSocial().toUpperCase(Locale.ROOT)).append('\n');
-        izquierda.append(emisor.sucursal() == 0 ? "CASA MATRIZ" : "SUCURSAL " + emisor.sucursal()).append('\n');
+        izquierda.append(emisor.sucursal() == 0 ? "CASA MATRIZ" : "SUCURSAL N. " + emisor.sucursal()).append('\n');
         izquierda.append("No. Punto de Venta ").append(emisor.puntoVenta()).append('\n');
         izquierda.append(texto(emisor.direccion())).append('\n');
-        izquierda.append('\n');
-        izquierda.append("Telefono: ").append(texto(emisor.telefono()).isBlank() ? "0" : emisor.telefono()).append('\n');
+        izquierda.append("Teléfono: ").append(texto(emisor.telefono()).isBlank() ? "0" : emisor.telefono()).append('\n');
         izquierda.append(texto(emisor.municipio()).toUpperCase(Locale.ROOT));
         tabla.addCell(sinBorde(izquierda.toString(), TEXTO_NEGRITA, Element.ALIGN_CENTER));
 
-        var derecha = new StringBuilder();
-        derecha.append("NIT").append(espacios(18)).append(emisor.nit()).append('\n');
-        derecha.append("FACTURA N°").append(espacios(8)).append(factura.numero()).append('\n');
-        derecha.append("Cod.").append('\n');
-        derecha.append("Autorizacion").append('\n');
-        derecha.append(partir(cuf == null || cuf.isBlank() ? "" : cuf, 22));
-        tabla.addCell(sinBorde(derecha.toString(), TEXTO_NEGRITA, Element.ALIGN_RIGHT));
+        var derecha = new PdfPTable(new float[]{48, 52});
+        derecha.setWidthPercentage(100);
+        datoDerecha(derecha, "NIT", texto(emisor.nit()));
+        datoDerecha(derecha, "FACTURA N°", String.valueOf(factura.numero()));
+        var etiqueta = sinBorde("CÓD. AUTORIZACIÓN", TEXTO_NEGRITA, Element.ALIGN_LEFT);
+        etiqueta.setColspan(2);
+        etiqueta.setPaddingTop(6);
+        derecha.addCell(etiqueta);
+        var autorizacion = sinBorde(partir(cuf == null ? "" : cuf.trim(), 16), TEXTO_NEGRITA, Element.ALIGN_RIGHT);
+        autorizacion.setColspan(2);
+        derecha.addCell(autorizacion);
+        var celda = new PdfPCell(derecha);
+        celda.setBorder(Rectangle.NO_BORDER);
+        celda.setPadding(0);
+        tabla.addCell(celda);
         return tabla;
+    }
+
+    private static void datoDerecha(PdfPTable tabla, String etiqueta, String valor) {
+        tabla.addCell(sinBorde(etiqueta, TEXTO_NEGRITA, Element.ALIGN_LEFT));
+        tabla.addCell(sinBorde(valor, TEXTO_NEGRITA, Element.ALIGN_RIGHT));
     }
 
     private static PdfPTable cliente(Factura factura) {
@@ -123,6 +158,65 @@ public final class FacturaPdf {
         nombre.setBorder(Rectangle.NO_BORDER);
         nombre.setPadding(3);
         tabla.addCell(nombre);
+        return tabla;
+    }
+
+    private static PdfPTable clienteMoneda(Factura factura) {
+        var tabla = new PdfPTable(new float[]{24, 28, 26, 22});
+        tabla.setWidthPercentage(100);
+        var fecha = factura.fecha().atZoneSameInstant(LA_PAZ).format(FECHA);
+        var feel = factura.feel();
+        var venta = factura.venta();
+        var oficial = feel.tipoCambioOficial() == null ? venta.tipoCambio() : feel.tipoCambioOficial();
+        var ingreso = feel.ingresoDiferenciaCambio() == null ? BigDecimal.ZERO : feel.ingresoDiferenciaCambio();
+        filaCliente(tabla, "Fecha:", fecha, "NIT/CI/CEX:", texto(factura.cliente().documento()));
+        filaCliente(tabla, "Nombre/Razón Social:", texto(factura.cliente().razonSocial()), "Cod. Cliente:", texto(factura.cliente().documento()));
+        filaCliente(tabla, "Tipo Cambio Oficial:", cambio(oficial), "Moneda:", nombreDivisa(venta.codigoMoneda()));
+        filaCliente(tabla, "Tipo Cambio C/V:", cambio(venta.tipoCambio()), "Ingreso Diferencia:", cambio(ingreso));
+        return tabla;
+    }
+
+    private static void filaCliente(PdfPTable tabla, String etiqueta, String valor, String etiquetaDerecha, String valorDerecha) {
+        tabla.addCell(sinBorde(etiqueta, TEXTO_NEGRITA, Element.ALIGN_LEFT));
+        tabla.addCell(sinBorde(valor, TEXTO, Element.ALIGN_LEFT));
+        tabla.addCell(sinBorde(etiquetaDerecha, TEXTO_NEGRITA, Element.ALIGN_RIGHT));
+        tabla.addCell(sinBorde(valorDerecha, TEXTO_NEGRITA, Element.ALIGN_RIGHT));
+    }
+
+    private static PdfPTable detalleMoneda(Factura factura) {
+        var tabla = new PdfPTable(new float[]{16, 16, 36, 16, 16});
+        tabla.setWidthPercentage(100);
+        tabla.setHeaderRows(1);
+        for (var titulo : new String[]{"CÓDIGO\nSERVICIO", "CANTIDAD", "DESCRIPCIÓN", "PRECIO\nUNITARIO", "SUBTOTAL"}) {
+            tabla.addCell(caja(titulo, CABECERA, Element.ALIGN_CENTER, new Color(245, 245, 245)));
+        }
+        for (var linea : factura.detalle()) {
+            var item = linea.item();
+            tabla.addCell(caja(codigoServicio(item), TEXTO, Element.ALIGN_CENTER, Color.WHITE));
+            tabla.addCell(caja(preciso(item.cantidad()), TEXTO, Element.ALIGN_RIGHT, Color.WHITE));
+            tabla.addCell(caja(item.descripcion(), TEXTO, Element.ALIGN_LEFT, Color.WHITE));
+            tabla.addCell(caja(preciso(item.precioUnitario()), TEXTO, Element.ALIGN_RIGHT, Color.WHITE));
+            tabla.addCell(caja(preciso(linea.subtotal()), TEXTO, Element.ALIGN_RIGHT, Color.WHITE));
+        }
+        return tabla;
+    }
+
+    private static PdfPTable totalesMoneda(Factura factura) {
+        var descuento = factura.descuentoAdicional() == null ? BigDecimal.ZERO : factura.descuentoAdicional();
+        var caja = new PdfPTable(new float[]{62, 38});
+        caja.setWidthPercentage(100);
+        filaTotal(caja, "SUBTOTAL Bs", factura.total().add(descuento));
+        filaTotal(caja, "DESCUENTO Bs", descuento);
+        filaTotal(caja, "TOTAL Bs", factura.total());
+
+        var tabla = new PdfPTable(new float[]{58, 42});
+        tabla.setWidthPercentage(100);
+        var literal = sinBorde(literal(factura.total(), "Bolivianos"), TEXTO_NEGRITA, Element.ALIGN_LEFT);
+        literal.setVerticalAlignment(Element.ALIGN_MIDDLE);
+        tabla.addCell(literal);
+        var celda = new PdfPCell(caja);
+        celda.setBorder(Rectangle.NO_BORDER);
+        tabla.addCell(celda);
         return tabla;
     }
 
@@ -207,7 +301,9 @@ public final class FacturaPdf {
     }
 
     private static PdfPCell caja(String texto, Font fuente, int alineacion, Color fondo) {
-        var celda = new PdfPCell(new Phrase(texto == null ? "" : texto, fuente));
+        var parrafo = new Paragraph(texto == null ? "" : texto, fuente);
+        parrafo.setAlignment(alineacion);
+        var celda = new PdfPCell(parrafo);
         celda.setHorizontalAlignment(alineacion);
         celda.setVerticalAlignment(Element.ALIGN_MIDDLE);
         celda.setPadding(4);
@@ -285,9 +381,22 @@ public final class FacturaPdf {
         return factura.venta() != null && factura.venta().codigoMoneda() == 2 ? "Dolares" : "Bolivianos";
     }
 
-    private static String texto(String valor) { return valor == null ? "" : valor; }
+    private static String nombreDivisa(int codigo) {
+        return switch (codigo) {
+            case 2 -> "DOLAR";
+            case 1 -> "BOLIVIANO";
+            default -> "CODIGO " + codigo;
+        };
+    }
 
-    private static String espacios(int cantidad) { return " ".repeat(cantidad); }
+    private static String codigoServicio(Factura.Item item) {
+        String actividad = texto(item.actividad());
+        String codigo = texto(item.codigo());
+        if (!actividad.isBlank() && !codigo.isBlank()) return actividad + "/" + codigo;
+        return codigo.isBlank() ? texto(item.codigoSin()) : codigo;
+    }
+
+    private static String texto(String valor) { return valor == null ? "" : valor; }
 
     private static String partir(String valor, int ancho) {
         if (valor.isEmpty()) return "";
@@ -300,6 +409,22 @@ public final class FacturaPdf {
     }
 
     private static String monto(BigDecimal valor) {
+        var formato = new DecimalFormat("#,##0.00");
+        var simbolos = new DecimalFormatSymbols(Locale.US);
+        formato.setDecimalFormatSymbols(simbolos);
+        formato.setRoundingMode(RoundingMode.HALF_UP);
+        return formato.format(valor == null ? BigDecimal.ZERO : valor);
+    }
+
+    private static String preciso(BigDecimal valor) {
+        var formato = new DecimalFormat("#,##0.00000");
+        var simbolos = new DecimalFormatSymbols(Locale.US);
+        formato.setDecimalFormatSymbols(simbolos);
+        formato.setRoundingMode(RoundingMode.HALF_UP);
+        return formato.format(valor == null ? BigDecimal.ZERO : valor);
+    }
+
+    private static String cambio(BigDecimal valor) {
         var formato = new DecimalFormat("#,##0.00");
         var simbolos = new DecimalFormatSymbols(Locale.US);
         formato.setDecimalFormatSymbols(simbolos);

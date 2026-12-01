@@ -10,6 +10,7 @@ CREATE OR REPLACE PROCEDURE GANADERO.SPR_ACTUALIZAR_RESPUESTA_FEEL (
     pInEnviado         IN NUMBER,
     pInMensaje         IN VARCHAR2,
     pInJsonRespuesta   IN CLOB,
+    pInJsonEnvio       IN CLOB,
     pOutCodError       OUT VARCHAR2,
     pOutDesError       OUT VARCHAR2
 ) AS
@@ -73,6 +74,14 @@ BEGIN
                 lStrFecha := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.fechaEmision' RETURNING VARCHAR2(50));
                 lStrDireccion := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.direccion' RETURNING VARCHAR2(200));
             END IF;
+
+            -- Sector educativo queda fuera hasta confirmar en que tabla lo guarda FEEL.
+            IF lStrLeyenda IS NULL THEN
+                lStrLeyenda := COALESCE(
+                    JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.leyenda' RETURNING VARCHAR2(400)),
+                    JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.leyenda' RETURNING VARCHAR2(400))
+                );
+            END IF;
         EXCEPTION
             WHEN OTHERS THEN
                 lStrCuf := NULL;
@@ -108,12 +117,14 @@ BEGIN
 
         UPDATE GANADERO.FAC_SOLICITUDES_ENVIO
            SET COD_ESTADO = 'E',
+               JSON_DATO_ENVIO = NVL(pInJsonEnvio, JSON_DATO_ENVIO),
                JSON_DATO_RESPUESTA = pInJsonRespuesta
          WHERE IDENTIFICADOR = pInNroSolicitud
            AND COD_CI_FACTURA_COMPLEMENTO = pInIdComplemento;
     ELSE
         UPDATE GANADERO.FAC_SOLICITUDES_ENVIO
            SET COD_ESTADO = 'O',
+               JSON_DATO_ENVIO = NVL(pInJsonEnvio, JSON_DATO_ENVIO),
                JSON_DATO_RESPUESTA = NVL(pInJsonRespuesta, pInMensaje)
          WHERE IDENTIFICADOR = pInNroSolicitud
            AND COD_CI_FACTURA_COMPLEMENTO = pInIdComplemento;

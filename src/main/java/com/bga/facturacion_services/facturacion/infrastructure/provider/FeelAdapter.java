@@ -6,6 +6,7 @@ import com.bga.facturacion_services.facturacion.domain.Factura;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.feel.ArmadorSobreFeel;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import org.springframework.web.client.RestClientException;
 
 public final class FeelAdapter implements ProveedorFacturacion {
     private final ObjectMapper json;
@@ -51,6 +52,12 @@ public final class FeelAdapter implements ProveedorFacturacion {
                     "No se envió a FEEL: " + ex.getMessage()
                             + " Valor enviado en codigoTipoDocumentoIdentidad: " + factura.cliente().codigoDocumentoFeel(),
                     "application/json", solicitud, null, null, ex.cuerpo());
+        } catch (RestClientException ex) {
+            String motivo = ex.getMessage() == null || ex.getMessage().isBlank()
+                    ? "No hubo respuesta de FEEL" : ex.getMessage();
+            return new ResultadoEmision(ResultadoEmision.Estado.PENDIENTE_CONFIRMACION, codigo(), false, null,
+                    "No se envió a FEEL: " + motivo,
+                    "application/json", solicitud, null, null, null);
         }
     }
 }

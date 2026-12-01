@@ -17,7 +17,7 @@ import javax.sql.DataSource;
 public final class AltaFacturaOracle implements AltaFacturaWeb {
     private static final String LLAMADA = "{ call GANADERO.SPR_REGISTRAR_FACTURA_WEB("
             + "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) }";
-    private static final String ACTUALIZAR = "{ call GANADERO.SPR_ACTUALIZAR_RESPUESTA_FEEL(?,?,?,?,?,?,?) }";
+    private static final String ACTUALIZAR = "{ call GANADERO.SPR_ACTUALIZAR_RESPUESTA_FEEL(?,?,?,?,?,?,?,?) }";
     private final DataSource oracle;
     private final ObjectMapper json;
     private final String codigoSistemaOrigen;
@@ -74,11 +74,13 @@ public final class AltaFacturaOracle implements AltaFacturaWeb {
                 texto(llamada, 4, emision.mensaje());
                 if (emision.respuestaJson() == null || emision.respuestaJson().isBlank()) llamada.setNull(5, Types.CLOB);
                 else llamada.setString(5, emision.respuestaJson());
-                llamada.registerOutParameter(6, Types.VARCHAR);
+                if (emision.solicitud() == null || emision.solicitud().isBlank()) llamada.setNull(6, Types.CLOB);
+                else llamada.setString(6, emision.solicitud());
                 llamada.registerOutParameter(7, Types.VARCHAR);
+                llamada.registerOutParameter(8, Types.VARCHAR);
                 llamada.execute();
-                String codigo = llamada.getString(6);
-                String descripcion = llamada.getString(7);
+                String codigo = llamada.getString(7);
+                String descripcion = llamada.getString(8);
                 if (!"COD000".equals(codigo)) {
                     conexion.rollback();
                     throw new IllegalStateException(codigo + (descripcion == null || descripcion.isBlank() ? "" : " " + descripcion));
