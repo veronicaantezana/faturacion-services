@@ -1,10 +1,12 @@
 package com.bga.facturacion_services.facturacion.infrastructure.config;
 
+import com.bga.facturacion_services.facturacion.application.AltaFacturaTerceros;
 import com.bga.facturacion_services.facturacion.application.AltaFacturaWeb;
 import com.bga.facturacion_services.facturacion.application.MapeoParametrosFeel;
 import com.bga.facturacion_services.facturacion.infrastructure.persistence.MapeoParametroOracle;
 import com.bga.facturacion_services.facturacion.domain.Factura;
 import com.bga.facturacion_services.facturacion.infrastructure.persistence.AltaFacturaOracle;
+import com.bga.facturacion_services.facturacion.infrastructure.persistence.AltaFacturaTercerosOracle;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.zaxxer.hikari.HikariDataSource;
 import java.io.PrintWriter;
@@ -96,6 +98,24 @@ public class OracleAltaConfig {
     MapeoParametrosFeel mapeoParametrosFeelInactivo() {
         return (idEmpresa, tipoDocumento, metodoPago, moneda) -> {
             throw new IllegalStateException("Falta la conexion de FACTURACION para leer el mapeo de parametros");
+        };
+    }
+
+    @Bean
+    @ConditionalOnExpression("'${facturacion.oracle.url:}' != ''")
+    AltaFacturaTerceros altaFacturaTerceros(
+            @Qualifier("oracleAltaDataSource") DataSource oracleAltaDataSource,
+            ObjectMapper json,
+            @Value("${facturacion.emisor.codigo-sistema-origen:FACTWEB}") String origen) {
+        String sistema = origen == null || origen.isBlank() ? "FACTWEB" : origen.trim();
+        return new AltaFacturaTercerosOracle(oracleAltaDataSource, json, sistema);
+    }
+
+    @Bean
+    @ConditionalOnMissingBean(AltaFacturaTerceros.class)
+    AltaFacturaTerceros altaFacturaTercerosInactiva() {
+        return new AltaFacturaTerceros() {
+            public Resultado registrar(Factura factura) { return null; }
         };
     }
 

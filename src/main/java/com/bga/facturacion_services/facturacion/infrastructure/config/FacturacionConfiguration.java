@@ -34,6 +34,10 @@ public class FacturacionConfiguration {
             @Value("${facturacion.emisor.telefono:}") String telefono) {
         return new Factura.Emisor(nit, nombre, municipio, direccion, sucursal, punto, telefono);
     }
+    @Bean VerificacionNit verificacionNit(RestClient feelRestClient, ObjectMapper json,
+            @Value("${feel.base-url:}") String feelUrl) {
+        return new FeelVerificarNit(feelRestClient, json, feelUrl);
+    }
     @Bean CatalogoProductosFeel catalogoProductosFeel(RestClient feelRestClient, ObjectMapper json,
             @Value("${feel.base-url:}") String feelUrl,
             @Value("${facturacion.emisor.nit}") String nit) {
@@ -67,7 +71,7 @@ public class FacturacionConfiguration {
     }
     @Bean EmitirFactura emitirFactura(List<ReglaFactura> reglas, FacturaStore store,
             ProveedorFacturacion proveedor, Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
-            MapeoParametrosFeel mapeo) {
-        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, mapeo);
+            AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo) {
+        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, altaTerceros, mapeo);
     }
 }

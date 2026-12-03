@@ -4,6 +4,7 @@ import com.bga.facturacion_services.facturacion.application.EmitirFactura;
 import com.bga.facturacion_services.facturacion.application.EmitirFactura.FacturaNoEncontrada;
 import com.bga.facturacion_services.facturacion.application.FacturaStore;
 import com.bga.facturacion_services.facturacion.infrastructure.pdf.FacturaPdf;
+import com.bga.facturacion_services.facturacion.infrastructure.provider.AnulacionFeelDatos;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -26,9 +27,10 @@ public class EmisionCompraVentaController {
     @GetMapping("/{numero}/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable long numero) {
         var registro = store.buscarPorNumero(numero).orElseThrow(() -> new FacturaNoEncontrada(numero));
+        long visible = AnulacionFeelDatos.numeroOficial(registro.emision().respuestaJson(), numero);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)
-                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"factura-" + numero + ".pdf\"")
+                .header(HttpHeaders.CONTENT_DISPOSITION, "inline; filename=\"factura-" + visible + ".pdf\"")
                 .body(FacturaPdf.generar(registro));
     }
 

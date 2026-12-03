@@ -26,7 +26,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class HistorialFacturaOracle {
     private static final int CURSOR = -10;
-    private static final String LISTAR = "{ call GANADERO.SPR_LISTAR_FACTURAS_WEB(?,?,?,?,?,?) }";
+    private static final String LISTAR = "{ call GANADERO.SPR_LISTAR_FACTURAS_WEB(?,?,?,?,?,?,?) }";
     private static final String OBTENER = "{ call GANADERO.SPR_OBTENER_ENVIO_WEB(?,?,?,?,?) }";
     private static final String FACTURA = "{ call GANADERO.SPR_OBTENER_FACTURA_WEB(?,?,?,?,?) }";
 
@@ -36,7 +36,7 @@ public class HistorialFacturaOracle {
         this.oracle = oracle;
     }
 
-    public List<FacturaWebResponse> listar(String usuario, String nitEmisor, Long antesDe) {
+    public List<FacturaWebResponse> listar(String usuario, String nitEmisor, Long antesDe, Long antesDeTerceros) {
         try (Connection con = oracle.getConnection();
              CallableStatement llamada = con.prepareCall(LISTAR)) {
             llamada.setString(1, usuario);
@@ -44,16 +44,18 @@ public class HistorialFacturaOracle {
             else llamada.setString(2, nitEmisor.trim());
             if (antesDe == null) llamada.setNull(3, Types.NUMERIC);
             else llamada.setLong(3, antesDe);
-            llamada.registerOutParameter(4, CURSOR);
-            llamada.registerOutParameter(5, Types.VARCHAR);
+            if (antesDeTerceros == null) llamada.setNull(4, Types.NUMERIC);
+            else llamada.setLong(4, antesDeTerceros);
+            llamada.registerOutParameter(5, CURSOR);
             llamada.registerOutParameter(6, Types.VARCHAR);
+            llamada.registerOutParameter(7, Types.VARCHAR);
             llamada.execute();
-            String codigo = llamada.getString(5);
+            String codigo = llamada.getString(6);
             if (!"COD000".equals(codigo)) {
-                String detalle = llamada.getString(6);
+                String detalle = llamada.getString(7);
                 throw new IllegalArgumentException(detalle == null || detalle.isBlank() ? codigo : codigo + " " + detalle);
             }
-            try (ResultSet rs = (ResultSet) llamada.getObject(4)) {
+            try (ResultSet rs = (ResultSet) llamada.getObject(5)) {
                 var filas = new ArrayList<FacturaWebResponse>();
                 while (rs.next()) filas.add(mapear(rs));
                 return filas;
@@ -214,7 +216,8 @@ public class HistorialFacturaOracle {
                 entero(rs, "COD_PUNTO_VENTA"),
                 entero(rs, "COD_METODO_PAGO"),
                 entero(rs, "COD_TIPO_DOCUMENTO_IDENTIDAD"),
-                rs.getString("EMAIL"));
+                rs.getString("EMAIL"),
+                rs.getString("ORIGEN"));
     }
 
     private static String fecha(Date dia, String hora) {

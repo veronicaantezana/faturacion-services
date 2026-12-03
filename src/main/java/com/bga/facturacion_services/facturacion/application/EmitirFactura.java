@@ -16,13 +16,16 @@ public final class EmitirFactura {
     private final Factura.Emisor emisor;
     private final Clock clock;
     private final AltaFacturaWeb altaOracle;
+    private final AltaFacturaTerceros altaTerceros;
     private final MapeoParametrosFeel mapeo;
 
     public EmitirFactura(List<ReglaFactura> reglas, FacturaStore store, ProveedorFacturacion proveedor,
-                         Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle, MapeoParametrosFeel mapeo) {
+                         Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
+                         AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo) {
         this.reglas = reglas.stream().collect(Collectors.toUnmodifiableMap(ReglaFactura::tipo, Function.identity()));
         this.store = store; this.proveedor = proveedor; this.emisor = emisor; this.clock = clock;
         this.altaOracle = altaOracle;
+        this.altaTerceros = altaTerceros;
         this.mapeo = mapeo;
     }
 
@@ -45,7 +48,14 @@ public final class EmitirFactura {
             factura = factura.conCodigosEmision(codigos.tipoDocumento(), codigos.metodoPago(),
                     codigos.moneda(), codigos.codigoSistema());
         }
-        AltaFacturaWeb.Resultado alta = altaOracle.registrar(factura);
+        AltaFacturaWeb.Resultado alta = null;
+        AltaFacturaTerceros.Resultado altaTercero = null;
+        if (factura.codigoDocumentoSector() == 11) {
+            altaTercero = altaTerceros.registrar(factura);
+            if (altaTercero != null) factura = factura.conIdDocFiscalErp("T-" + altaTercero.idMaestro());
+        } else {
+            alta = altaOracle.registrar(factura);
+        }
         RegistroFactura preparada = new RegistroFactura(factura, new ResultadoEmision(ResultadoEmision.Estado.PREPARADA,
                 proveedor.codigo(), proveedor.simulado(), null, "Preparada para envio", null, null, null, null, null));
         store.guardar(factura.id(), preparada);
@@ -59,13 +69,15 @@ public final class EmitirFactura {
                     proveedor.codigo(), proveedor.simulado(), null, "No se envió a FEEL: " + motivo,
                     null, null, null, null, null);
         }
-        if (alta != null) {
+        if (altaTercero != null) {
+            try { altaTerceros.guardarRespuestaFeel(altaTercero, resultado); }
+            catch (RuntimeException ex) {
+                resultado = conAviso(resultado, ex);
+            }
+        } else if (alta != null) {
             try { altaOracle.guardarRespuestaFeel(alta, resultado); }
             catch (RuntimeException ex) {
-                String aviso = ex.getMessage() == null ? "No se pudo guardar la respuesta en Oracle" : ex.getMessage();
-                resultado = new ResultadoEmision(resultado.estado(), resultado.proveedor(), resultado.simulado(),
-                        resultado.referencia(), resultado.mensaje() + " " + aviso, resultado.formato(),
-                        resultado.solicitud(), resultado.cuf(), resultado.cufd(), resultado.respuestaJson());
+                resultado = conAviso(resultado, ex);
             }
         }
         RegistroFactura registro = new RegistroFactura(factura, resultado, alta);
@@ -75,6 +87,13 @@ public final class EmitirFactura {
     public RegistroFactura consultar(UUID id) {
         return store.buscar(id).orElseThrow(() -> new FacturaNoEncontrada(id));
     }
+    private ResultadoEmision conAviso(ResultadoEmision resultado, RuntimeException ex) {
+        String aviso = ex.getMessage() == null ? "No se pudo guardar la respuesta en Oracle" : ex.getMessage();
+        return new ResultadoEmision(resultado.estado(), resultado.proveedor(), resultado.simulado(),
+                resultado.referencia(), resultado.mensaje() + " " + aviso, resultado.formato(),
+                resultado.solicitud(), resultado.cuf(), resultado.cufd(), resultado.respuestaJson());
+    }
+
     private Factura.Emisor emisorDe(SolicitudFactura solicitud) {
         if (solicitud.nitEmisor() == null || solicitud.nitEmisor().isBlank()
                 || solicitud.razonSocialEmisor() == null || solicitud.razonSocialEmisor().isBlank())

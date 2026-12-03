@@ -6,6 +6,7 @@ import com.bga.facturacion_services.facturacion.domain.Factura;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.feel.ArmadorSobreFeel;
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.util.Locale;
 import org.springframework.web.client.RestClientException;
 
 public final class FeelAdapter implements ProveedorFacturacion {
@@ -24,6 +25,16 @@ public final class FeelAdapter implements ProveedorFacturacion {
         this.codigoSistemaOrigen = codigoSistemaOrigen;
         this.codigoTipoFactura = codigoTipoFactura;
         this.sincrono = sincrono;
+    }
+
+    static final String NIT_NO_REGISTRADO =
+            "Este NIT no está registrado en el padrón del SIN. Corrija el número o marque la excepción tributaria.";
+
+    static String mensajeRechazo(String textoFeel, String tipoDocumento) {
+        String texto = textoFeel == null ? "" : textoFeel;
+        if (texto.toUpperCase(Locale.ROOT).contains("NIT INEXISTENTE")) return NIT_NO_REGISTRADO;
+        return "No se envió a FEEL: " + texto
+                + " Valor enviado en codigoTipoDocumentoIdentidad: " + tipoDocumento;
     }
 
     public String codigo() { return "feel"; }
@@ -49,8 +60,7 @@ public final class FeelAdapter implements ProveedorFacturacion {
                     "application/json", solicitud, respuesta.cuf(), respuesta.cufd(), respuesta.cuerpo());
         } catch (FeelClienteHttp.FeelRechazoException ex) {
             return new ResultadoEmision(ResultadoEmision.Estado.RECHAZADA, codigo(), false, null,
-                    "No se envió a FEEL: " + ex.getMessage()
-                            + " Valor enviado en codigoTipoDocumentoIdentidad: " + factura.cliente().codigoDocumentoFeel(),
+                    mensajeRechazo(ex.getMessage(), factura.cliente().codigoDocumentoFeel()),
                     "application/json", solicitud, null, null, ex.cuerpo());
         } catch (RestClientException ex) {
             String motivo = ex.getMessage() == null || ex.getMessage().isBlank()

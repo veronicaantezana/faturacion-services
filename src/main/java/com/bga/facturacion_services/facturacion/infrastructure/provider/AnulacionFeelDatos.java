@@ -22,6 +22,18 @@ public final class AnulacionFeelDatos {
         return texto(raiz.get("idDocFiscalERP"));
     }
 
+    /** Número que FEEL devolvió en la cabecera. Si no vino, queda el número local. */
+    public static long numeroOficial(String jsonRespuesta, long numeroLocal) {
+        String numero = numeroFactura(0, jsonRespuesta, new ObjectMapper());
+        if (numero.isBlank()) return numeroLocal;
+        try {
+            long valor = Long.parseLong(numero);
+            return valor > 0 ? valor : numeroLocal;
+        } catch (NumberFormatException ex) {
+            return numeroLocal;
+        }
+    }
+
     public static String numeroFactura(long numeroSin, String jsonEnvio, ObjectMapper json) {
         if (numeroSin > 0) return String.valueOf(numeroSin);
         JsonNode raiz = leer(jsonEnvio, json);
@@ -29,7 +41,7 @@ public final class AnulacionFeelDatos {
         while (documentos.hasNext()) {
             JsonNode cabecera = documentos.next().getValue().path("cabecera");
             if (!cabecera.isObject()) continue;
-            String numero = primero(cabecera, "numeroFactura", "numeroNotaCreditoDebito");
+            String numero = primero(cabecera, "numeroNotaCreditoDebito", "numeroFactura");
             if (!numero.isBlank() && !"0".equals(numero)) return numero;
         }
         return "";

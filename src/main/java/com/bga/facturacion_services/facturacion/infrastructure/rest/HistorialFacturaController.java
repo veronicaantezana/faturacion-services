@@ -49,7 +49,8 @@ public class HistorialFacturaController {
     @GetMapping
     public List<FacturaWebResponse> listar(
             @RequestParam(value = "nit", required = false) String nit,
-            @RequestParam(value = "antesDe", required = false) Long antesDe) {
-        return historial.listar("web", nit, antesDe);
+            @RequestParam(value = "antesDe", required = false) Long antesDe,
+            @RequestParam(value = "antesDeTerceros", required = false) Long antesDeTerceros) {
+        return historial.listar("web", nit, antesDe, antesDeTerceros);
     }
 }

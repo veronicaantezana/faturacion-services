@@ -27,8 +27,23 @@ BEGIN
      FETCH FIRST 1 ROW ONLY;
 EXCEPTION
     WHEN NO_DATA_FOUND THEN
-        pOutCodError := 'WEB020';
-        pOutDesError := 'No esta el envio de esa factura web';
+        BEGIN
+            SELECT s.JSON_DATO_ENVIO, s.JSON_DATO_RESPUESTA
+              INTO pOutJsonEnvio, pOutJsonRespuesta
+              FROM GANADERO.DFT_SOLICITUDES_ENVIO s
+              JOIN GANADERO.DFT_MAESTRO_COMPLEMENTO m
+                ON m.IDENTIFICADOR = s.COD_MAESTRO_COMPLEMENTO
+             WHERE m.IDENTIFICADOR = pInIdComplemento
+               AND m.COD_MODULO_ORIGEN = 'WEB'
+               AND m.TZ_LOCK = 0
+               AND s.TZ_LOCK = 0
+             ORDER BY s.IDENTIFICADOR DESC
+             FETCH FIRST 1 ROW ONLY;
+        EXCEPTION
+            WHEN NO_DATA_FOUND THEN
+                pOutCodError := 'WEB020';
+                pOutDesError := 'No esta el envio de esa factura web';
+        END;
     WHEN OTHERS THEN
         pOutCodError := TO_CHAR(SQLCODE);
         pOutDesError := SQLERRM;

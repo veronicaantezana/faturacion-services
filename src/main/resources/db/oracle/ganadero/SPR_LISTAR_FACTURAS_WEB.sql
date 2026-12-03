@@ -2,10 +2,11 @@
 -- Selecciona el bloque CREATE OR REPLACE, sin la linea /, y ejecuta con Ctrl+Enter.
 
 CREATE OR REPLACE PROCEDURE GANADERO.SPR_LISTAR_FACTURAS_WEB (
-    pInUsuario   IN VARCHAR2,
-    pInNitEmisor IN VARCHAR2,
-    pInAntesDe   IN NUMBER,
-    pOutDatos    OUT SYS_REFCURSOR,
+    pInUsuario          IN VARCHAR2,
+    pInNitEmisor        IN VARCHAR2,
+    pInAntesDe          IN NUMBER,
+    pInAntesDeTerceros  IN NUMBER,
+    pOutDatos           OUT SYS_REFCURSOR,
     pOutCodError OUT VARCHAR2,
     pOutDesError OUT VARCHAR2
 ) AS
@@ -18,31 +19,94 @@ BEGIN
     END IF;
 
     OPEN pOutDatos FOR
-        SELECT c.IDENTIFICADOR,
-               c.NRO_FACTURA_SIN,
-               c.FECHA_CREACION,
-               c.HORA_CREACION,
-               c.NIT_EMISOR,
-               c.RAZON_SOCIAL_EMISOR,
-               c.RAZON_SOCIAL_CLIENTE,
-               c.NUMERO_DOCUMENTO,
-               c.COMPLEMENTO,
-               c.COD_DOCUMENTO_SECTOR,
-               c.MONTO_TOTAL,
-               c.CUF,
-               c.COD_ESTADO_SOLICITUD,
-               c.SUCURSAL_SIN,
-               c.COD_PUNTO_VENTA,
-               c.COD_METODO_PAGO,
-               c.COD_TIPO_DOCUMENTO_IDENTIDAD,
-               c.EMAIL
-          FROM GANADERO.CI_FACTURA_COMPLEMENTO c
-         WHERE c.USUARIO = TRIM(pInUsuario)
-           AND c.TZ_LOCK = 0
-           AND (pInNitEmisor IS NULL OR TRIM(pInNitEmisor) IS NULL
-                OR TO_CHAR(c.NIT_EMISOR) = TRIM(pInNitEmisor))
-           AND (pInAntesDe IS NULL OR c.IDENTIFICADOR < pInAntesDe)
-         ORDER BY c.IDENTIFICADOR DESC
+        SELECT identificador, nro_factura_sin, fecha_creacion, hora_creacion,
+               nit_emisor, razon_social_emisor, razon_social_cliente, numero_documento,
+               complemento, cod_documento_sector, monto_total, cuf, cod_estado_solicitud,
+               sucursal_sin, cod_punto_venta, cod_metodo_pago, cod_tipo_documento_identidad,
+               email, origen
+          FROM (
+                SELECT *
+                  FROM (
+                SELECT TO_CHAR(c.IDENTIFICADOR) AS IDENTIFICADOR,
+                       TO_CHAR(c.NRO_FACTURA_SIN) AS NRO_FACTURA_SIN,
+                       CAST(c.FECHA_CREACION AS DATE) AS FECHA_CREACION,
+                       TO_CHAR(c.HORA_CREACION) AS HORA_CREACION,
+                       TO_CHAR(c.NIT_EMISOR) AS NIT_EMISOR,
+                       TO_CHAR(c.RAZON_SOCIAL_EMISOR) AS RAZON_SOCIAL_EMISOR,
+                       TO_CHAR(c.RAZON_SOCIAL_CLIENTE) AS RAZON_SOCIAL_CLIENTE,
+                       TO_CHAR(c.NUMERO_DOCUMENTO) AS NUMERO_DOCUMENTO,
+                       TO_CHAR(c.COMPLEMENTO) AS COMPLEMENTO,
+                       TO_CHAR(c.COD_DOCUMENTO_SECTOR) AS COD_DOCUMENTO_SECTOR,
+                       TO_CHAR(c.MONTO_TOTAL) AS MONTO_TOTAL,
+                       TO_CHAR(c.CUF) AS CUF,
+                       TO_CHAR(c.COD_ESTADO_SOLICITUD) AS COD_ESTADO_SOLICITUD,
+                       TO_CHAR(c.SUCURSAL_SIN) AS SUCURSAL_SIN,
+                       TO_CHAR(c.COD_PUNTO_VENTA) AS COD_PUNTO_VENTA,
+                       TO_CHAR(c.COD_METODO_PAGO) AS COD_METODO_PAGO,
+                       TO_CHAR(c.COD_TIPO_DOCUMENTO_IDENTIDAD) AS COD_TIPO_DOCUMENTO_IDENTIDAD,
+                       TO_CHAR(c.EMAIL) AS EMAIL,
+                       'CI' AS ORIGEN
+                  FROM GANADERO.CI_FACTURA_COMPLEMENTO c
+                 WHERE c.USUARIO = TRIM(pInUsuario)
+                   AND c.TZ_LOCK = 0
+                   AND (pInNitEmisor IS NULL OR TRIM(pInNitEmisor) IS NULL
+                        OR TO_CHAR(c.NIT_EMISOR) = TRIM(pInNitEmisor))
+                   AND (pInAntesDe IS NULL OR c.IDENTIFICADOR < pInAntesDe)
+                 ORDER BY c.IDENTIFICADOR DESC
+                 FETCH FIRST 50 ROWS ONLY
+                       )
+                UNION ALL
+                SELECT *
+                  FROM (
+                SELECT TO_CHAR(m.IDENTIFICADOR) AS IDENTIFICADOR,
+                       TO_CHAR(m.NRO_FACTURA_SIN_FEEL) AS NRO_FACTURA_SIN,
+                       CAST(NVL(s.FECHA_CREACION, m.FECHA_PROCESO_ASIENTO) AS DATE) AS FECHA_CREACION,
+                       NVL(TO_CHAR(s.HORA_CREACION), '00:00:00') AS HORA_CREACION,
+                       TO_CHAR(m.NIT_EMISOR) AS NIT_EMISOR,
+                       TO_CHAR(m.RAZON_SOCIAL_EMISOR) AS RAZON_SOCIAL_EMISOR,
+                       TO_CHAR(m.RAZON_SOCIAL_CLIENTE) AS RAZON_SOCIAL_CLIENTE,
+                       TO_CHAR(m.NUMERO_DOCUMENTO) AS NUMERO_DOCUMENTO,
+                       TO_CHAR(m.COMPLEMENTO) AS COMPLEMENTO,
+                       TO_CHAR(m.COD_DOCUMENTO_SECTOR) AS COD_DOCUMENTO_SECTOR,
+                       TO_CHAR(m.MONTO_TOTAL) AS MONTO_TOTAL,
+                       TO_CHAR(m.CUF_FEEL) AS CUF,
+                       TO_CHAR(m.COD_ESTADO_SOLICITUD) AS COD_ESTADO_SOLICITUD,
+                       TO_CHAR(m.SUCURSAL_SIN) AS SUCURSAL_SIN,
+                       TO_CHAR(m.COD_PUNTO_VENTA) AS COD_PUNTO_VENTA,
+                       CASE
+                           WHEN REGEXP_LIKE(m.COD_METODO_PAGO, '^[0-9]+$') THEN TO_CHAR(m.COD_METODO_PAGO)
+                       END AS COD_METODO_PAGO,
+                       CASE
+                           WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'CI' THEN '1'
+                           WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'CIEPE' THEN '2'
+                           WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'PAS' THEN '3'
+                           WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'OTDPREECPJ' THEN '4'
+                           WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'NIT' THEN '5'
+                           WHEN REGEXP_LIKE(m.COD_TIPO_DOCUMENTO_IDENTIDAD, '^[0-9]+$')
+                               THEN TO_CHAR(m.COD_TIPO_DOCUMENTO_IDENTIDAD)
+                           ELSE '1'
+                       END AS COD_TIPO_DOCUMENTO_IDENTIDAD,
+                       TO_CHAR(m.EMAIL) AS EMAIL,
+                       'DFT' AS ORIGEN
+                  FROM GANADERO.DFT_MAESTRO_COMPLEMENTO m
+                 OUTER APPLY (
+                        SELECT s.FECHA_CREACION, s.HORA_CREACION
+                          FROM GANADERO.DFT_SOLICITUDES_ENVIO s
+                         WHERE s.COD_MAESTRO_COMPLEMENTO = m.IDENTIFICADOR
+                           AND s.TZ_LOCK = 0
+                         ORDER BY s.IDENTIFICADOR DESC
+                         FETCH FIRST 1 ROW ONLY
+                       ) s
+                 WHERE m.COD_MODULO_ORIGEN = 'WEB'
+                   AND m.TZ_LOCK = 0
+                   AND (pInNitEmisor IS NULL OR TRIM(pInNitEmisor) IS NULL
+                        OR TO_CHAR(m.NIT_EMISOR) = TRIM(pInNitEmisor))
+                   AND (pInAntesDeTerceros IS NULL OR m.IDENTIFICADOR < pInAntesDeTerceros)
+                 ORDER BY m.IDENTIFICADOR DESC
+                 FETCH FIRST 50 ROWS ONLY
+                       )
+               )
+         ORDER BY fecha_creacion DESC NULLS LAST, hora_creacion DESC NULLS LAST, identificador DESC
          FETCH FIRST 50 ROWS ONLY;
 
     pOutCodError := 'COD000';

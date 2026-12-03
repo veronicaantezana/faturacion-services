@@ -2,6 +2,7 @@ package com.bga.facturacion_services.facturacion.infrastructure.pdf;
 
 import com.bga.facturacion_services.facturacion.application.RegistroFactura;
 import com.bga.facturacion_services.facturacion.domain.Factura;
+import com.bga.facturacion_services.facturacion.infrastructure.provider.AnulacionFeelDatos;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.qrcode.QRCodeWriter;
 import com.lowagie.text.Document;
@@ -59,7 +60,10 @@ public final class FacturaPdf {
             var documento = new Document(PageSize.A4, 32, 32, 28, 28);
             PdfWriter.getInstance(documento, salida);
             documento.open();
-            escribir(documento, registro.factura(), registro.emision().cuf());
+            var factura = registro.factura();
+            long oficial = AnulacionFeelDatos.numeroOficial(registro.emision().respuestaJson(), factura.numero());
+            if (oficial != factura.numero()) factura = factura.conNumero(oficial);
+            escribir(documento, factura, registro.emision().cuf());
             documento.close();
             return salida.toByteArray();
         } catch (Exception ex) {
@@ -121,27 +125,36 @@ public final class FacturaPdf {
         izquierda.append(texto(emisor.municipio()).toUpperCase(Locale.ROOT));
         tabla.addCell(sinBorde(izquierda.toString(), TEXTO_NEGRITA, Element.ALIGN_CENTER));
 
-        var derecha = new PdfPTable(new float[]{48, 52});
-        derecha.setWidthPercentage(100);
+        var derecha = new PdfPTable(new float[]{108, 92});
+        derecha.setTotalWidth(200);
+        derecha.setLockedWidth(true);
         datoDerecha(derecha, "NIT", texto(emisor.nit()));
         datoDerecha(derecha, "FACTURA N°", String.valueOf(factura.numero()));
-        var etiqueta = sinBorde("CÓD. AUTORIZACIÓN", TEXTO_NEGRITA, Element.ALIGN_LEFT);
-        etiqueta.setColspan(2);
-        etiqueta.setPaddingTop(6);
-        derecha.addCell(etiqueta);
-        var autorizacion = sinBorde(partir(cuf == null ? "" : cuf.trim(), 16), TEXTO_NEGRITA, Element.ALIGN_RIGHT);
-        autorizacion.setColspan(2);
-        derecha.addCell(autorizacion);
+        var lineas = partir(cuf == null ? "" : cuf.trim(), 17).split("\n", -1);
+        datoDerecha(derecha, "CÓD. AUTORIZACIÓN", lineas[0]);
+        for (int i = 1; i < lineas.length; i++) datoDerecha(derecha, "", lineas[i]);
         var celda = new PdfPCell(derecha);
         celda.setBorder(Rectangle.NO_BORDER);
         celda.setPadding(0);
+        celda.setHorizontalAlignment(Element.ALIGN_RIGHT);
+        celda.setVerticalAlignment(Element.ALIGN_TOP);
         tabla.addCell(celda);
         return tabla;
     }
 
     private static void datoDerecha(PdfPTable tabla, String etiqueta, String valor) {
-        tabla.addCell(sinBorde(etiqueta, TEXTO_NEGRITA, Element.ALIGN_LEFT));
-        tabla.addCell(sinBorde(valor, TEXTO_NEGRITA, Element.ALIGN_RIGHT));
+        tabla.addCell(dato(etiqueta, Element.ALIGN_LEFT));
+        tabla.addCell(dato(valor, Element.ALIGN_RIGHT));
+    }
+
+    private static PdfPCell dato(String texto, int alineacion) {
+        var celda = new PdfPCell(new Phrase(texto == null ? "" : texto, TEXTO_NEGRITA));
+        celda.setBorder(Rectangle.NO_BORDER);
+        celda.setHorizontalAlignment(alineacion);
+        celda.setVerticalAlignment(Element.ALIGN_TOP);
+        celda.setPadding(1);
+        celda.setNoWrap(true);
+        return celda;
     }
 
     private static PdfPTable cliente(Factura factura) {

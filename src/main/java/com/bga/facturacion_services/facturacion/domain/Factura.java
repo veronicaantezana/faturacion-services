@@ -19,11 +19,21 @@ public record Factura(UUID id, long numero, String tipo, OffsetDateTime fecha,
     }
     public Factura { detalle = List.copyOf(detalle); if (feel == null) feel = FeelMetadata.compraVenta(); }
 
+    public Factura conNumero(long nuevo) {
+        return new Factura(id, nuevo, tipo, fecha, emisor, cliente, metodoPago, usuario, detalle,
+                descuentoAdicional, total, totalSujetoIva, venta, codigoDocumentoSector, feel);
+    }
+
     public Factura conCodigoDocumentoFeel(String codigo) {
         Cliente actual = cliente;
         return new Factura(id, numero, tipo, fecha, emisor,
                 new Cliente(actual.tipoDocumento(), actual.documento(), actual.complemento(), actual.razonSocial(), codigo),
                 metodoPago, usuario, detalle, descuentoAdicional, total, totalSujetoIva, venta, codigoDocumentoSector, feel);
+    }
+
+    public Factura conIdDocFiscalErp(String idErp) {
+        return new Factura(id, numero, tipo, fecha, emisor, cliente, metodoPago, usuario, detalle,
+                descuentoAdicional, total, totalSujetoIva, venta, codigoDocumentoSector, feel.conIdDocFiscalErp(idErp));
     }
 
     public Factura conCodigosEmision(String tipoDocumento, String metodoPagoErp, String monedaErp, String codigoSistema) {

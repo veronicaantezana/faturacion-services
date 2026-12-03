@@ -3,6 +3,7 @@ package com.bga.facturacion_services.facturacion.infrastructure.rest;
 import com.bga.facturacion_services.facturacion.application.RegistroFactura;
 import com.bga.facturacion_services.facturacion.application.ResultadoEmision;
 import com.bga.facturacion_services.facturacion.domain.Factura;
+import com.bga.facturacion_services.facturacion.infrastructure.provider.AnulacionFeelDatos;
 import java.math.BigDecimal;
 import java.util.List;
 
@@ -30,10 +31,11 @@ public record FacturaEmitidaResponse(
         ResultadoEmision emision = registro.emision();
         var venta = factura.venta();
         boolean contingencia = emision.estado() == ResultadoEmision.Estado.CONTINGENCIA;
+        long numeroOficial = AnulacionFeelDatos.numeroOficial(emision.respuestaJson(), factura.numero());
         return new FacturaEmitidaResponse(
                 factura.numero(), Long.parseLong(factura.emisor().nit()), factura.emisor().razonSocial(),
                 factura.emisor().municipio(), factura.emisor().telefono() == null ? "" : factura.emisor().telefono(),
-                factura.numero(), emision.cuf() == null ? "" : emision.cuf(), emision.cufd() == null ? "" : emision.cufd(),
+                numeroOficial, emision.cuf() == null ? "" : emision.cuf(), emision.cufd() == null ? "" : emision.cufd(),
                 "", factura.emisor().sucursal(), "Sucursal " + factura.emisor().sucursal(),
                 factura.emisor().direccion() == null ? "" : factura.emisor().direccion(),
                 factura.emisor().puntoVenta(), "Punto de venta " + factura.emisor().puntoVenta(),

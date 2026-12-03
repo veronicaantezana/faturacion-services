@@ -56,32 +56,52 @@ BEGIN
                    JSON_VALUE(pInJsonRespuesta, '$.proceso.cufd' RETURNING VARCHAR2(200)),
                    JSON_VALUE(pInJsonRespuesta, '$.proceso.idDocFiscalFEEL' RETURNING NUMBER(15)),
                    JSON_VALUE(pInJsonRespuesta, '$.proceso.fueraLinea' RETURNING VARCHAR2(10)),
-                   JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.cuf' RETURNING VARCHAR2(100)),
-                   JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.cufd' RETURNING VARCHAR2(200)),
-                   JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.numeroFactura' RETURNING NUMBER(15)),
-                   JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.leyenda' RETURNING VARCHAR2(400)),
-                   JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.fechaEmision' RETURNING VARCHAR2(50)),
-                   JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.direccion' RETURNING VARCHAR2(200))
+                   COALESCE(
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.cuf' RETURNING VARCHAR2(100)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.cuf' RETURNING VARCHAR2(100)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.cuf' RETURNING VARCHAR2(100)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaColegio.cabecera.cuf' RETURNING VARCHAR2(100)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.cuf' RETURNING VARCHAR2(100))
+                   ),
+                   COALESCE(
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.cufd' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.cufd' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.cufd' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaColegio.cabecera.cufd' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.cufd' RETURNING VARCHAR2(200))
+                   ),
+                   COALESCE(
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.numeroFactura' RETURNING NUMBER(15)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.numeroFactura' RETURNING NUMBER(15)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.numeroFactura' RETURNING NUMBER(15)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaColegio.cabecera.numeroFactura' RETURNING NUMBER(15)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.numeroNotaCreditoDebito' RETURNING NUMBER(15)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.numeroFactura' RETURNING NUMBER(15))
+                   ),
+                   COALESCE(
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.leyenda' RETURNING VARCHAR2(400)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.leyenda' RETURNING VARCHAR2(400)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.leyenda' RETURNING VARCHAR2(400)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaColegio.cabecera.leyenda' RETURNING VARCHAR2(400)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.leyenda' RETURNING VARCHAR2(400))
+                   ),
+                   COALESCE(
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.fechaEmision' RETURNING VARCHAR2(50)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.fechaEmision' RETURNING VARCHAR2(50)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.fechaEmision' RETURNING VARCHAR2(50)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaColegio.cabecera.fechaEmision' RETURNING VARCHAR2(50)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.fechaEmision' RETURNING VARCHAR2(50))
+                   ),
+                   COALESCE(
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaCompraVenta.cabecera.direccion' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.direccion' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.direccion' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.facturaColegio.cabecera.direccion' RETURNING VARCHAR2(200)),
+                       JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.direccion' RETURNING VARCHAR2(200))
+                   )
               INTO lStrCuf, lStrCufdProceso, lIntIdFeel, lStrFueraLinea,
                    lStrCufCabecera, lStrCufdCabecera, lIntNroFactura, lStrLeyenda, lStrFecha, lStrDireccion
               FROM DUAL;
-
-            IF lIntNroFactura IS NULL AND lStrCufCabecera IS NULL AND lStrLeyenda IS NULL AND lStrFecha IS NULL THEN
-                lStrCufCabecera := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.cuf' RETURNING VARCHAR2(100));
-                lStrCufdCabecera := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.cufd' RETURNING VARCHAR2(200));
-                lIntNroFactura := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.numeroFactura' RETURNING NUMBER(15));
-                lStrLeyenda := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.leyenda' RETURNING VARCHAR2(400));
-                lStrFecha := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.fechaEmision' RETURNING VARCHAR2(50));
-                lStrDireccion := JSON_VALUE(pInJsonRespuesta, '$.notaMonedaExtranjera.cabecera.direccion' RETURNING VARCHAR2(200));
-            END IF;
-
-            -- Sector educativo queda fuera hasta confirmar en que tabla lo guarda FEEL.
-            IF lStrLeyenda IS NULL THEN
-                lStrLeyenda := COALESCE(
-                    JSON_VALUE(pInJsonRespuesta, '$.facturaEntidadFinanciera.cabecera.leyenda' RETURNING VARCHAR2(400)),
-                    JSON_VALUE(pInJsonRespuesta, '$.notaCreditoDebito.cabecera.leyenda' RETURNING VARCHAR2(400))
-                );
-            END IF;
         EXCEPTION
             WHEN OTHERS THEN
                 lStrCuf := NULL;

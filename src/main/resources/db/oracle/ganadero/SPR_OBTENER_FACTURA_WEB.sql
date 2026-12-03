@@ -21,10 +21,75 @@ BEGIN
        AND TZ_LOCK = 0;
 
     IF lIntExiste <> 1 THEN
-        pOutCodError := 'WEB021';
-        pOutDesError := 'No esta la factura web para el PDF';
-        OPEN pOutCabecera FOR SELECT NULL AS IDENTIFICADOR FROM DUAL WHERE 1 = 0;
-        OPEN pOutDetalle FOR SELECT NULL AS DESCRIPCION FROM DUAL WHERE 1 = 0;
+        SELECT COUNT(*)
+          INTO lIntExiste
+          FROM GANADERO.DFT_MAESTRO_COMPLEMENTO
+         WHERE IDENTIFICADOR = pInIdComplemento
+           AND COD_MODULO_ORIGEN = 'WEB'
+           AND TZ_LOCK = 0;
+
+        IF lIntExiste <> 1 THEN
+            pOutCodError := 'WEB021';
+            pOutDesError := 'No esta la factura web para el PDF';
+            OPEN pOutCabecera FOR SELECT NULL AS IDENTIFICADOR FROM DUAL WHERE 1 = 0;
+            OPEN pOutDetalle FOR SELECT NULL AS DESCRIPCION FROM DUAL WHERE 1 = 0;
+            RETURN;
+        END IF;
+
+        OPEN pOutCabecera FOR
+            SELECT m.IDENTIFICADOR,
+                   m.NRO_FACTURA_SIN_FEEL AS NRO_FACTURA_SIN,
+                   NVL(s.FECHA_CREACION, m.FECHA_PROCESO_ASIENTO) AS FECHA_CREACION,
+                   NVL(s.HORA_CREACION, '00:00:00') AS HORA_CREACION,
+                   m.NIT_EMISOR, m.RAZON_SOCIAL_EMISOR, m.MUNICIPIO_SIN,
+                   m.DIRECCION_SUCURSAL_SIN_FEEL AS DIRECCION_SUCURSAL_SIN,
+                   m.SUCURSAL_SIN, m.COD_PUNTO_VENTA, m.TELEFONO AS CELULAR,
+                   m.RAZON_SOCIAL_CLIENTE, m.NUMERO_DOCUMENTO, m.COMPLEMENTO,
+                   CASE
+                       WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'CI' THEN 1
+                       WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'CIEPE' THEN 2
+                       WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'PAS' THEN 3
+                       WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'OTDPREECPJ' THEN 4
+                       WHEN m.COD_TIPO_DOCUMENTO_IDENTIDAD = 'NIT' THEN 5
+                       WHEN REGEXP_LIKE(m.COD_TIPO_DOCUMENTO_IDENTIDAD, '^[0-9]+$')
+                           THEN TO_NUMBER(m.COD_TIPO_DOCUMENTO_IDENTIDAD)
+                       ELSE 1
+                   END AS COD_TIPO_DOCUMENTO_IDENTIDAD,
+                   CASE
+                       WHEN REGEXP_LIKE(m.COD_METODO_PAGO, '^[0-9]+$') THEN TO_NUMBER(m.COD_METODO_PAGO)
+                       ELSE 0
+                   END AS COD_METODO_PAGO,
+                   m.USUARIO, m.MONTO_TOTAL, m.MONTO_TOTAL_SUJETO_IVA,
+                   CASE
+                       WHEN m.COD_MONEDA IN ('2', '2225') THEN 2
+                       ELSE 1
+                   END AS COD_MONEDA_SIN,
+                   m.TIPO_CAMBIO,
+                   CAST(NULL AS NUMBER) AS TIPO_CAMBIO_OFICIAL,
+                   CAST(NULL AS NUMBER) AS INGRESO_DIFERENCIA_CAMBIO,
+                   m.MONTO_TOTAL_MONEDA, m.EMAIL, m.CUF_FEEL AS CUF,
+                   m.COD_DOCUMENTO_SECTOR, m.COD_CLIENTE
+              FROM GANADERO.DFT_MAESTRO_COMPLEMENTO m
+             OUTER APPLY (
+                    SELECT s.FECHA_CREACION, s.HORA_CREACION
+                      FROM GANADERO.DFT_SOLICITUDES_ENVIO s
+                     WHERE s.COD_MAESTRO_COMPLEMENTO = m.IDENTIFICADOR
+                       AND s.TZ_LOCK = 0
+                     ORDER BY s.IDENTIFICADOR DESC
+                     FETCH FIRST 1 ROW ONLY
+                   ) s
+             WHERE m.IDENTIFICADOR = pInIdComplemento
+               AND m.COD_MODULO_ORIGEN = 'WEB'
+               AND m.TZ_LOCK = 0;
+
+        OPEN pOutDetalle FOR
+            SELECT COD_PRODUCTO AS COD_PRODUCTO_BG, COD_PRODUCTO_SIN, COD_ACT_ECONOMICA, DESCRIPCION,
+                   COD_UNIDAD_MEDIDA, CANTIDAD, PRECIO_UNITARIO,
+                   MONTO_DESCUENTO AS MONTO_DETALLE_DESCUENTO, MONTO_FACTURABLE
+              FROM GANADERO.DFT_DETALLE_COMPLEMENTO
+             WHERE COD_MAESTRO_COMPLEMENTO = pInIdComplemento
+               AND TZ_LOCK = 0
+             ORDER BY IDENTIFICADOR;
         RETURN;
     END IF;
 
