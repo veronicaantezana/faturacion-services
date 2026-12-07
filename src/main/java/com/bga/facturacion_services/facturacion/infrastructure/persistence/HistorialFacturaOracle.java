@@ -149,6 +149,10 @@ public class HistorialFacturaOracle {
         int sucursal = rs.getInt("SUCURSAL_SIN");
         int punto = rs.getInt("COD_PUNTO_VENTA");
         String cuf = rs.getString("CUF");
+        String leyenda = texto(rs, "LEYENDA");
+        String jsonLeyenda = leyenda.isBlank()
+                ? null
+                : new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("leyenda", leyenda).toString();
         var factura = new Factura(
                 UUID.randomUUID(), numero, "COMPRA_VENTA", momento(rs.getDate("FECHA_CREACION"), rs.getString("HORA_CREACION")),
                 new Factura.Emisor(texto(rs, "NIT_EMISOR"), texto(rs, "RAZON_SOCIAL_EMISOR"), texto(rs, "MUNICIPIO_SIN"),
@@ -159,7 +163,7 @@ public class HistorialFacturaOracle {
                 new Factura.DatosVenta(moneda, cambio, montoMoneda, BigDecimal.ZERO, null, null, null, rs.getString("EMAIL")),
                 sector, feel);
         var emision = new ResultadoEmision(ResultadoEmision.Estado.ACEPTADA, "feel", false, null, null,
-                "application/pdf", null, cuf, null, null);
+                "application/pdf", null, cuf, null, jsonLeyenda);
         return new RegistroFactura(factura, emision);
     }
 
@@ -217,7 +221,9 @@ public class HistorialFacturaOracle {
                 entero(rs, "COD_METODO_PAGO"),
                 entero(rs, "COD_TIPO_DOCUMENTO_IDENTIDAD"),
                 rs.getString("EMAIL"),
-                rs.getString("ORIGEN"));
+                rs.getString("ORIGEN"),
+                rs.getString("COD_ESTADO_OBSERVACION_SIN"),
+                rs.getString("DESCRIPCION_ESTADO_SIN"));
     }
 
     private static String fecha(Date dia, String hora) {

@@ -63,7 +63,7 @@ public final class FacturaPdf {
             var factura = registro.factura();
             long oficial = AnulacionFeelDatos.numeroOficial(registro.emision().respuestaJson(), factura.numero());
             if (oficial != factura.numero()) factura = factura.conNumero(oficial);
-            escribir(documento, factura, registro.emision().cuf());
+            escribir(documento, factura, registro.emision().cuf(), leyenda(registro.emision().respuestaJson()));
             documento.close();
             return salida.toByteArray();
         } catch (Exception ex) {
@@ -71,10 +71,10 @@ public final class FacturaPdf {
         }
     }
 
-    private static void escribir(Document documento, Factura factura, String cuf) throws Exception {
+    private static void escribir(Document documento, Factura factura, String cuf, String leyenda) throws Exception {
         documento.add(cabecera(factura, cuf));
         if (factura.codigoDocumentoSector() == 9) {
-            escribirMonedaExtranjera(documento, factura, cuf);
+            escribirMonedaExtranjera(documento, factura, cuf, leyenda);
             return;
         }
         documento.add(espacio(10));
@@ -88,13 +88,15 @@ public final class FacturaPdf {
         documento.add(totales(factura));
         documento.add(espacio(16));
         documento.add(centrado("ESTA FACTURA CONTRIBUYE AL DESARROLLO DEL PAIS, EL USO ILICITO SERA SANCIONADO PENALMENTE DE ACUERDO A LEY", LEYENDA));
-        documento.add(espacio(6));
-        documento.add(centrado("Ley N° 453: Se debe promover el consumo solidario, justo, en armonia con la Madre Tierra y precautelando el habitat, en el marco del Vivir Bien.", LEYENDA));
+        if (leyenda != null && !leyenda.isBlank()) {
+            documento.add(espacio(6));
+            documento.add(centrado(leyenda, LEYENDA));
+        }
         documento.add(espacio(10));
         documento.add(cierre(factura, cuf));
     }
 
-    private static void escribirMonedaExtranjera(Document documento, Factura factura, String cuf) throws Exception {
+    private static void escribirMonedaExtranjera(Document documento, Factura factura, String cuf, String leyenda) throws Exception {
         documento.add(espacio(8));
         documento.add(centrado("FACTURA DE COMPRA Y VENTA DE MONEDA EXTRANJERA", TITULO_MONEDA));
         documento.add(centrado("(Sin Derecho a Crédito Fiscal)", SUBTITULO));
@@ -106,10 +108,32 @@ public final class FacturaPdf {
         documento.add(totalesMoneda(factura));
         documento.add(espacio(14));
         documento.add(centrado("ESTA FACTURA CONTRIBUYE AL DESARROLLO DEL PAÍS, EL USO ILÍCITO SERÁ SANCIONADO PENALMENTE DE ACUERDO A LEY", LEYENDA));
-        documento.add(espacio(6));
-        documento.add(centrado("Ley No.453: La entidad financiera tiene la obligacion de promover la educacion financiera.", LEYENDA));
+        if (leyenda != null && !leyenda.isBlank()) {
+            documento.add(espacio(6));
+            documento.add(centrado(leyenda, LEYENDA));
+        }
         documento.add(espacio(6));
         documento.add(cierre(factura, cuf));
+    }
+
+    /** Leyenda guardada: la de la cabecera que devolvió FEEL, o la columna LEYENDA del historial. */
+    private static String leyenda(String json) {
+        if (json == null || json.isBlank()) return "";
+        try {
+            var raiz = new com.fasterxml.jackson.databind.ObjectMapper().readTree(json);
+            String directa = raiz.path("leyenda").asText("").trim();
+            if (!directa.isBlank()) return directa;
+            var campos = raiz.fields();
+            while (campos.hasNext()) {
+                var cabecera = campos.next().getValue().path("cabecera");
+                if (!cabecera.isObject()) continue;
+                String texto = cabecera.path("leyenda").asText("").trim();
+                if (!texto.isBlank()) return texto;
+            }
+        } catch (Exception ex) {
+            return "";
+        }
+        return "";
     }
 
     private static PdfPTable cabecera(Factura factura, String cuf) {

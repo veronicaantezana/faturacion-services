@@ -25,6 +25,8 @@ public class AnulacionFacturaOracle {
     private static final int CURSOR = -10;
     private static final String LEER = "{ call GANADERO.SPR_OBTENER_DATOS_ANULACION_WEB(?,?,?,?) }";
     private static final String MARCAR = "{ call GANADERO.SPR_REGISTRAR_ANULACION_WEB(?,?,?,?) }";
+    private static final String LEER_TERCEROS = "{ call GANADERO.SPR_OBTENER_DATOS_ANULACION_TERCEROS(?,?,?,?) }";
+    private static final String MARCAR_TERCEROS = "{ call GANADERO.SPR_REGISTRAR_ANULACION_TERCEROS(?,?,?,?) }";
 
     private final DataSource oracle;
     private final ObjectMapper json;
@@ -39,17 +41,20 @@ public class AnulacionFacturaOracle {
         this.baseUrl = baseUrl == null ? "" : baseUrl.trim();
     }
 
-    public AnulacionWebResponse anular(long identificador, int codigoMotivo) {
-        Datos datos = leer(identificador);
+    public AnulacionWebResponse anular(long identificador, int codigoMotivo, String origen) {
+        boolean terceros = "DFT".equalsIgnoreCase(origen == null ? "" : origen.trim());
+        Datos datos = leer(identificador, terceros);
         validar(datos);
         String idErp = AnulacionFeelDatos.idDocFiscalErp(datos.jsonEnvio, json);
+        if (idErp.isBlank() && terceros)
+            idErp = "T-" + identificador;
         String numero = AnulacionFeelDatos.numeroFactura(datos.numeroFacturaSin, datos.jsonEnvio, json);
         if (idErp.isBlank())
             throw new IllegalArgumentException("Esta factura no tiene guardado el identificador que se envio a FEEL");
         if (numero.isBlank())
             throw new IllegalArgumentException("Esta factura no tiene numero de FEEL para anular");
         String mensaje = enviar(datos.nit, datos.cuf, numero, idErp, codigoMotivo);
-        marcar(identificador, codigoMotivo);
+        marcar(identificador, codigoMotivo, terceros);
         return new AnulacionWebResponse(identificador, codigoMotivo, "ANULADA", mensaje);
     }
 
@@ -62,6 +67,7 @@ public class AnulacionFacturaOracle {
             throw new IllegalArgumentException("Solo se anula una factura que FEEL ya recibio y que tiene CUF");
     }
 
+    /** Siempre anularSync. Una anulacion no se encola ni se manda como contingencia. */
     private String enviar(String nit, String cuf, String numero, String idErp, int codigoMotivo) {
         if (baseUrl.isEmpty())
             throw new IllegalArgumentException("Falta configurar feel.base-url con la URL de FEEL");
@@ -99,9 +105,9 @@ public class AnulacionFacturaOracle {
         return texto.isBlank() ? "Anulacion aceptada por FEEL" : texto;
     }
 
-    private Datos leer(long identificador) {
+    private Datos leer(long identificador, boolean terceros) {
         try (Connection con = oracle.getConnection();
-             CallableStatement llamada = con.prepareCall(LEER)) {
+             CallableStatement llamada = con.prepareCall(terceros ? LEER_TERCEROS : LEER)) {
             llamada.setLong(1, identificador);
             llamada.registerOutParameter(2, CURSOR);
             llamada.registerOutParameter(3, Types.VARCHAR);
@@ -128,14 +134,16 @@ public class AnulacionFacturaOracle {
             throw ex;
         } catch (SQLException ex) {
             throw new IllegalArgumentException(
-                    "No se pudo leer la factura para anular. Compile GANADERO.SPR_OBTENER_DATOS_ANULACION_WEB en la conexion GANADERO.");
+                    terceros
+                            ? "No se pudo leer la factura para anular. Compile GANADERO.SPR_OBTENER_DATOS_ANULACION_TERCEROS en la conexion GANADERO."
+                            : "No se pudo leer la factura para anular. Compile GANADERO.SPR_OBTENER_DATOS_ANULACION_WEB en la conexion GANADERO.");
         }
     }
 
-    private void marcar(long identificador, int codigoMotivo) {
+    private void marcar(long identificador, int codigoMotivo, boolean terceros) {
         try (Connection con = oracle.getConnection()) {
             con.setAutoCommit(false);
-            try (CallableStatement llamada = con.prepareCall(MARCAR)) {
+            try (CallableStatement llamada = con.prepareCall(terceros ? MARCAR_TERCEROS : MARCAR)) {
                 llamada.setLong(1, identificador);
                 llamada.setInt(2, codigoMotivo);
                 llamada.registerOutParameter(3, Types.VARCHAR);
@@ -153,7 +161,9 @@ public class AnulacionFacturaOracle {
             throw ex;
         } catch (SQLException ex) {
             throw new IllegalStateException(
-                    "FEEL anulo la factura, pero no se pudo marcar en Oracle. Compile GANADERO.SPR_REGISTRAR_ANULACION_WEB.");
+                    terceros
+                            ? "FEEL anulo la factura, pero no se pudo marcar en Oracle. Compile GANADERO.SPR_REGISTRAR_ANULACION_TERCEROS."
+                            : "FEEL anulo la factura, pero no se pudo marcar en Oracle. Compile GANADERO.SPR_REGISTRAR_ANULACION_WEB.");
         }
     }
 

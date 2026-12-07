@@ -21,4 +21,6 @@ public record FacturaWebResponse(
         Integer codigoMetodoPago,
         Integer codigoTipoDocumentoIdentidad,
         String correoCliente,
-        String origen) {}
+        String origen,
+        String estadoObservacionSin,
+        String descripcionEstadoSin) {}

@@ -29,7 +29,7 @@ public class HistorialFacturaController {
 
     @PostMapping("/{identificador}/anular")
     public AnulacionWebResponse anular(@PathVariable long identificador, @Valid @RequestBody AnularFacturaWebRequest solicitud) {
-        return anulacion.anular(identificador, solicitud.codigoMotivo());
+        return anulacion.anular(identificador, solicitud.codigoMotivo(), solicitud.origen());
     }
 
     @GetMapping("/{identificador}/pdf")

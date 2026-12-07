@@ -23,7 +23,7 @@ BEGIN
                nit_emisor, razon_social_emisor, razon_social_cliente, numero_documento,
                complemento, cod_documento_sector, monto_total, cuf, cod_estado_solicitud,
                sucursal_sin, cod_punto_venta, cod_metodo_pago, cod_tipo_documento_identidad,
-               email, origen
+               email, origen, cod_estado_observacion_sin, descripcion_estado_sin
           FROM (
                 SELECT *
                   FROM (
@@ -45,8 +45,33 @@ BEGIN
                        TO_CHAR(c.COD_METODO_PAGO) AS COD_METODO_PAGO,
                        TO_CHAR(c.COD_TIPO_DOCUMENTO_IDENTIDAD) AS COD_TIPO_DOCUMENTO_IDENTIDAD,
                        TO_CHAR(c.EMAIL) AS EMAIL,
-                       'CI' AS ORIGEN
+                       'CI' AS ORIGEN,
+                       NVL(TO_CHAR(doc.ESTADO_SIN), TO_CHAR(c.COD_ESTADO_OBSERVACION_SIN)) AS COD_ESTADO_OBSERVACION_SIN,
+                       CAST(NVL(msg.MENSAJES, doc.CODIGO_DESCRIPCION) AS VARCHAR2(4000)) AS DESCRIPCION_ESTADO_SIN
                   FROM GANADERO.CI_FACTURA_COMPLEMENTO c
+                 OUTER APPLY (
+                        SELECT f.ID_DOC_FISCAL, f.ESTADO_SIN, f.CODIGO_DESCRIPCION
+                          FROM FACTURACION.F_DOC_FISCAL f
+                         WHERE (c.ID_DOC_FISCAL_FEEL > 0 AND f.ID_DOC_FISCAL = c.ID_DOC_FISCAL_FEEL)
+                            OR f.ID_EXTERNO = (
+                                 SELECT JSON_VALUE(s.JSON_DATO_ENVIO, '$.idDocFiscalERP' RETURNING VARCHAR2(30))
+                                   FROM GANADERO.FAC_SOLICITUDES_ENVIO s
+                                  WHERE s.COD_CI_FACTURA_COMPLEMENTO = c.IDENTIFICADOR
+                                    AND s.TZ_LOCK = 0
+                                  ORDER BY s.IDENTIFICADOR DESC
+                                  FETCH FIRST 1 ROW ONLY
+                               )
+                         ORDER BY CASE
+                                      WHEN c.ID_DOC_FISCAL_FEEL > 0 AND f.ID_DOC_FISCAL = c.ID_DOC_FISCAL_FEEL THEN 0
+                                      ELSE 1
+                                  END
+                         FETCH FIRST 1 ROW ONLY
+                      ) doc
+                 OUTER APPLY (
+                        SELECT LISTAGG(m.DESCRIPCION, '. ') WITHIN GROUP (ORDER BY m.DESCRIPCION) AS MENSAJES
+                          FROM FACTURACION.F_DOC_FISCAL_MENSAJE m
+                         WHERE m.ID_DOC_FISCAL = doc.ID_DOC_FISCAL
+                      ) msg
                  WHERE c.USUARIO = TRIM(pInUsuario)
                    AND c.TZ_LOCK = 0
                    AND (pInNitEmisor IS NULL OR TRIM(pInNitEmisor) IS NULL
@@ -87,7 +112,9 @@ BEGIN
                            ELSE '1'
                        END AS COD_TIPO_DOCUMENTO_IDENTIDAD,
                        TO_CHAR(m.EMAIL) AS EMAIL,
-                       'DFT' AS ORIGEN
+                       'DFT' AS ORIGEN,
+                       NVL(TO_CHAR(doc.ESTADO_SIN), TO_CHAR(m.COD_ESTADO_OBSERVACION_SIN)) AS COD_ESTADO_OBSERVACION_SIN,
+                       CAST(NVL(msg.MENSAJES, doc.CODIGO_DESCRIPCION) AS VARCHAR2(4000)) AS DESCRIPCION_ESTADO_SIN
                   FROM GANADERO.DFT_MAESTRO_COMPLEMENTO m
                  OUTER APPLY (
                         SELECT s.FECHA_CREACION, s.HORA_CREACION
@@ -97,6 +124,22 @@ BEGIN
                          ORDER BY s.IDENTIFICADOR DESC
                          FETCH FIRST 1 ROW ONLY
                        ) s
+                 OUTER APPLY (
+                        SELECT f.ID_DOC_FISCAL, f.ESTADO_SIN, f.CODIGO_DESCRIPCION
+                          FROM FACTURACION.F_DOC_FISCAL f
+                         WHERE (m.ID_DOC_FISCAL_FEEL > 0 AND f.ID_DOC_FISCAL = m.ID_DOC_FISCAL_FEEL)
+                            OR f.ID_EXTERNO = 'T-' || TO_CHAR(m.IDENTIFICADOR)
+                         ORDER BY CASE
+                                      WHEN m.ID_DOC_FISCAL_FEEL > 0 AND f.ID_DOC_FISCAL = m.ID_DOC_FISCAL_FEEL THEN 0
+                                      ELSE 1
+                                  END
+                         FETCH FIRST 1 ROW ONLY
+                      ) doc
+                 OUTER APPLY (
+                        SELECT LISTAGG(dm.DESCRIPCION, '. ') WITHIN GROUP (ORDER BY dm.DESCRIPCION) AS MENSAJES
+                          FROM FACTURACION.F_DOC_FISCAL_MENSAJE dm
+                         WHERE dm.ID_DOC_FISCAL = doc.ID_DOC_FISCAL
+                      ) msg
                  WHERE m.COD_MODULO_ORIGEN = 'WEB'
                    AND m.TZ_LOCK = 0
                    AND (pInNitEmisor IS NULL OR TRIM(pInNitEmisor) IS NULL

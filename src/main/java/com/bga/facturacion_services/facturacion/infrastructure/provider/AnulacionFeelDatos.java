@@ -7,7 +7,7 @@ import java.util.Set;
 /** Arma el cuerpo que FEEL ya usa en anularDocFiscal. El sector no cambia el cuerpo. */
 public final class AnulacionFeelDatos {
     public static final Set<Integer> SECTORES = Set.of(1, 9, 11, 15, 24);
-    private static final String RUTA = "ws-anular-docfiscal/cnl/docfiscal/anular";
+    private static final String RUTA = "ws-anular-docfiscal/cnl/docfiscal/anularSync";
 
     private AnulacionFeelDatos() {}
 
