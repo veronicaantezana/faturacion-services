@@ -13,8 +13,12 @@ import com.lowagie.text.PageSize;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.Phrase;
 import com.lowagie.text.Rectangle;
+import com.lowagie.text.pdf.BaseFont;
+import com.lowagie.text.pdf.PdfContentByte;
+import com.lowagie.text.pdf.PdfGState;
 import com.lowagie.text.pdf.PdfPCell;
 import com.lowagie.text.pdf.PdfPTable;
+import com.lowagie.text.pdf.PdfPageEventHelper;
 import com.lowagie.text.pdf.PdfWriter;
 import java.awt.Color;
 import java.awt.image.BufferedImage;
@@ -58,7 +62,8 @@ public final class FacturaPdf {
     public static byte[] generar(RegistroFactura registro) {
         try (var salida = new ByteArrayOutputStream()) {
             var documento = new Document(PageSize.A4, 32, 32, 28, 28);
-            PdfWriter.getInstance(documento, salida);
+            PdfWriter escritor = PdfWriter.getInstance(documento, salida);
+            if ("ANULADA".equals(registro.emision().mensaje())) escritor.setPageEvent(new MarcaAnulada());
             documento.open();
             var factura = registro.factura();
             long oficial = AnulacionFeelDatos.numeroOficial(registro.emision().respuestaJson(), factura.numero());
@@ -459,6 +464,27 @@ public final class FacturaPdf {
         formato.setDecimalFormatSymbols(simbolos);
         formato.setRoundingMode(RoundingMode.HALF_UP);
         return formato.format(valor == null ? BigDecimal.ZERO : valor);
+    }
+
+    /** Marca diagonal que el SIN pide en la representacion grafica de una factura anulada. */
+    private static final class MarcaAnulada extends PdfPageEventHelper {
+        public void onEndPage(PdfWriter writer, Document document) {
+            try {
+                PdfContentByte lienzo = writer.getDirectContentUnder();
+                lienzo.saveState();
+                var transparencia = new PdfGState();
+                transparencia.setFillOpacity(0.28f);
+                lienzo.setGState(transparencia);
+                lienzo.beginText();
+                lienzo.setFontAndSize(BaseFont.createFont(BaseFont.HELVETICA_BOLD, BaseFont.WINANSI, false), 78);
+                lienzo.setColorFill(new Color(166, 42, 42));
+                lienzo.showTextAligned(Element.ALIGN_CENTER, "ANULADA", 298, 430, 45);
+                lienzo.endText();
+                lienzo.restoreState();
+            } catch (Exception ex) {
+                throw new IllegalStateException("No se pudo marcar el PDF como anulado", ex);
+            }
+        }
     }
 
     private static String cambio(BigDecimal valor) {

@@ -4,9 +4,14 @@ import com.bga.facturacion_services.facturacion.application.*;
 import com.bga.facturacion_services.facturacion.domain.*;
 import com.bga.facturacion_services.facturacion.application.feel.DocumentoFeel;
 import com.bga.facturacion_services.facturacion.application.feel.RegistroDocumentosFeel;
+import com.bga.facturacion_services.facturacion.infrastructure.correo.CorreoFacturaKafka;
+import com.bga.facturacion_services.facturacion.infrastructure.correo.EstadoSinFiscal;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.*;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.feel.ArmadorSobreFeel;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import javax.sql.DataSource;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.*;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
@@ -69,9 +74,23 @@ public class FacturacionConfiguration {
             default -> throw new IllegalArgumentException("Proveedor invalido: " + proveedor);
         };
     }
+    @Bean NotificacionCorreoFactura correoFactura(ObjectMapper json,
+            @Value("${facturacion.correo.habilitado:true}") boolean habilitado,
+            @Value("${facturacion.correo.broker:}") String broker,
+            @Value("${facturacion.correo.topic:}") String topic,
+            @Value("${facturacion.correo.remitente:}") String remitente,
+            @Value("${facturacion.correo.canal:2}") String canal,
+            @Value("${facturacion.correo.asunto-emision:Factura Electrónica}") String asuntoEmision,
+            @Value("${facturacion.correo.asunto-anulacion:Factura Electrónica anulada}") String asuntoAnulacion,
+            @Qualifier("oracleAltaDataSource") ObjectProvider<DataSource> oracle) {
+        DataSource ganadero = oracle.getIfAvailable();
+        EstadoSinFiscal estadoSin = ganadero == null ? null : new EstadoSinFiscal(ganadero);
+        return new CorreoFacturaKafka(json, habilitado, broker, topic, remitente, canal,
+                asuntoEmision, asuntoAnulacion, estadoSin);
+    }
     @Bean EmitirFactura emitirFactura(List<ReglaFactura> reglas, FacturaStore store,
             ProveedorFacturacion proveedor, Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
-            AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo) {
-        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, altaTerceros, mapeo);
+            AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo, NotificacionCorreoFactura correo) {
+        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, altaTerceros, mapeo, correo);
     }
 }

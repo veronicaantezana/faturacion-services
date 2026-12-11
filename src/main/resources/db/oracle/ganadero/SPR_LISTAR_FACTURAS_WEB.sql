@@ -23,7 +23,8 @@ BEGIN
                nit_emisor, razon_social_emisor, razon_social_cliente, numero_documento,
                complemento, cod_documento_sector, monto_total, cuf, cod_estado_solicitud,
                sucursal_sin, cod_punto_venta, cod_metodo_pago, cod_tipo_documento_identidad,
-               email, origen, cod_estado_observacion_sin, descripcion_estado_sin
+               email, origen, cod_estado_observacion_sin, descripcion_estado_sin,
+               cod_estado_factura, cod_motivo_anulacion
           FROM (
                 SELECT *
                   FROM (
@@ -47,7 +48,9 @@ BEGIN
                        TO_CHAR(c.EMAIL) AS EMAIL,
                        'CI' AS ORIGEN,
                        NVL(TO_CHAR(doc.ESTADO_SIN), TO_CHAR(c.COD_ESTADO_OBSERVACION_SIN)) AS COD_ESTADO_OBSERVACION_SIN,
-                       CAST(NVL(msg.MENSAJES, doc.CODIGO_DESCRIPCION) AS VARCHAR2(4000)) AS DESCRIPCION_ESTADO_SIN
+                       CAST(NVL(msg.MENSAJES, doc.CODIGO_DESCRIPCION) AS VARCHAR2(4000)) AS DESCRIPCION_ESTADO_SIN,
+                       TO_CHAR(c.COD_ESTADO_FACTURA) AS COD_ESTADO_FACTURA,
+                       TO_CHAR(c.COD_MOTIVO_ANULACION) AS COD_MOTIVO_ANULACION
                   FROM GANADERO.CI_FACTURA_COMPLEMENTO c
                  OUTER APPLY (
                         SELECT f.ID_DOC_FISCAL, f.ESTADO_SIN, f.CODIGO_DESCRIPCION
@@ -114,7 +117,9 @@ BEGIN
                        TO_CHAR(m.EMAIL) AS EMAIL,
                        'DFT' AS ORIGEN,
                        NVL(TO_CHAR(doc.ESTADO_SIN), TO_CHAR(m.COD_ESTADO_OBSERVACION_SIN)) AS COD_ESTADO_OBSERVACION_SIN,
-                       CAST(NVL(msg.MENSAJES, doc.CODIGO_DESCRIPCION) AS VARCHAR2(4000)) AS DESCRIPCION_ESTADO_SIN
+                       CAST(NVL(msg.MENSAJES, doc.CODIGO_DESCRIPCION) AS VARCHAR2(4000)) AS DESCRIPCION_ESTADO_SIN,
+                       TO_CHAR(m.COD_ESTADO_FACTURA) AS COD_ESTADO_FACTURA,
+                       TO_CHAR(m.COD_MOTIVO_ANULACION) AS COD_MOTIVO_ANULACION
                   FROM GANADERO.DFT_MAESTRO_COMPLEMENTO m
                  OUTER APPLY (
                         SELECT s.FECHA_CREACION, s.HORA_CREACION

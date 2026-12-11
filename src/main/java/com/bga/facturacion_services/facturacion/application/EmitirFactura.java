@@ -18,15 +18,18 @@ public final class EmitirFactura {
     private final AltaFacturaWeb altaOracle;
     private final AltaFacturaTerceros altaTerceros;
     private final MapeoParametrosFeel mapeo;
+    private final NotificacionCorreoFactura correo;
 
     public EmitirFactura(List<ReglaFactura> reglas, FacturaStore store, ProveedorFacturacion proveedor,
                          Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
-                         AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo) {
+                         AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo,
+                         NotificacionCorreoFactura correo) {
         this.reglas = reglas.stream().collect(Collectors.toUnmodifiableMap(ReglaFactura::tipo, Function.identity()));
         this.store = store; this.proveedor = proveedor; this.emisor = emisor; this.clock = clock;
         this.altaOracle = altaOracle;
         this.altaTerceros = altaTerceros;
         this.mapeo = mapeo;
+        this.correo = correo;
     }
 
     public RegistroFactura emitir(String clave, SolicitudFactura solicitud) {
@@ -82,6 +85,7 @@ public final class EmitirFactura {
         }
         RegistroFactura registro = new RegistroFactura(factura, resultado, alta);
         store.guardar(factura.id(), registro);
+        correo.facturaEmitida(registro);
         return registro;
     }
     public RegistroFactura consultar(UUID id) {

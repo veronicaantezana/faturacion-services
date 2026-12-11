@@ -8,13 +8,22 @@ import java.util.Set;
 public final class AnulacionFeelDatos {
     public static final Set<Integer> SECTORES = Set.of(1, 9, 11, 15, 24);
     private static final String RUTA = "ws-anular-docfiscal/cnl/docfiscal/anularSync";
+    private static final String RUTA_REVERSION = "ws-anular-docfiscal/cnl/docfiscal/revertirAnular";
 
     private AnulacionFeelDatos() {}
 
     public static String ruta(String baseUrl) {
+        return unir(baseUrl, RUTA);
+    }
+
+    public static String rutaReversion(String baseUrl) {
+        return unir(baseUrl, RUTA_REVERSION);
+    }
+
+    private static String unir(String baseUrl, String ruta) {
         String base = baseUrl == null ? "" : baseUrl.trim();
         if (base.endsWith("/")) base = base.substring(0, base.length() - 1);
-        return base + "/" + RUTA;
+        return base + "/" + ruta;
     }
 
     public static String idDocFiscalErp(String jsonEnvio, ObjectMapper json) {

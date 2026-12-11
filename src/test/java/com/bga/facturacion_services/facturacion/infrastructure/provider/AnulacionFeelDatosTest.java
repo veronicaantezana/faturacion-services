@@ -37,4 +37,23 @@ class AnulacionFeelDatosTest {
                 .isInstanceOf(FeelClienteHttp.FeelRechazoException.class)
                 .hasMessageContaining("fuera de plazo");
     }
+
+    @Test
+    void laReversionSoloAcepta907() {
+        String aceptada = """
+                {"header":{"codRespuesta":"0","txtRespuesta":"Exito"},"resultCore":{"codigoRecepcion":"907","descripcion":"Reversion Anulada Conforme"}}
+                """;
+        assertThat(AnulacionFacturaOracle.interpretarReversion(aceptada)).contains("Conforme");
+        assertThat(AnulacionFacturaOracle.interpretarReversion(
+                "{\"respuesta\":{\"codRespuesta\":\"0\",\"txtRespuesta\":\"REVERSION DE ANULACION CONFIRMADA\"}}"))
+                .contains("CONFIRMADA");
+        assertThatThrownBy(() -> AnulacionFacturaOracle.interpretarReversion(
+                "{\"header\":{\"codRespuesta\":\"0\"},\"resultCore\":{\"codigoRecepcion\":\"908\",\"descripcion\":\"Recepcion Validada\"}}"))
+                .isInstanceOf(FeelClienteHttp.FeelRechazoException.class)
+                .hasMessageContaining("Recepcion Validada");
+        assertThatThrownBy(() -> AnulacionFacturaOracle.interpretarReversion(
+                "{\"header\":{\"codRespuesta\":\"0\"},\"resultCore\":{\"codigoRecepcion\":\"981\",\"descripcion\":\"no disponible\"}}"))
+                .isInstanceOf(FeelClienteHttp.FeelRechazoException.class)
+                .hasMessageContaining("no disponible");
+    }
 }

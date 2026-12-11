@@ -105,14 +105,24 @@ public class HistorialFacturaOracle {
                 String detalle = llamada.getString(5);
                 throw new IllegalArgumentException(detalle == null || detalle.isBlank() ? codigo : codigo + " " + detalle);
             }
+            RegistroFactura armado;
             try (ResultSet cabecera = (ResultSet) llamada.getObject(2);
                  ResultSet detalle = (ResultSet) llamada.getObject(3)) {
                 if (!cabecera.next())
                     throw new IllegalArgumentException("No esta la factura web para el PDF");
                 var lineas = new ArrayList<Factura.Linea>();
                 while (detalle.next()) lineas.add(linea(detalle));
-                return registro(cabecera, lineas);
+                armado = registro(cabecera, lineas);
             }
+            if ("ANULADA".equals(armado.emision().mensaje())
+                    && "907".equals(estadoSin(con, armado.emision().referencia()))
+                    && quitarAnulacion(con, identificador, armado.factura().codigoDocumentoSector() == 11)) {
+                ResultadoEmision emision = armado.emision();
+                armado = new RegistroFactura(armado.factura(), new ResultadoEmision(
+                        emision.estado(), emision.proveedor(), emision.simulado(), emision.referencia(), null,
+                        emision.formato(), emision.solicitud(), emision.cuf(), emision.cufd(), emision.respuestaJson()));
+            }
+            return armado;
         } catch (IllegalArgumentException ex) {
             throw ex;
         } catch (SQLException ex) {
@@ -153,6 +163,8 @@ public class HistorialFacturaOracle {
         String jsonLeyenda = leyenda.isBlank()
                 ? null
                 : new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("leyenda", leyenda).toString();
+        String idFeel = texto(rs, "ID_DOC_FISCAL_FEEL");
+        String marca = "A".equals(texto(rs, "COD_ESTADO_FACTURA")) ? "ANULADA" : null;
         var factura = new Factura(
                 UUID.randomUUID(), numero, "COMPRA_VENTA", momento(rs.getDate("FECHA_CREACION"), rs.getString("HORA_CREACION")),
                 new Factura.Emisor(texto(rs, "NIT_EMISOR"), texto(rs, "RAZON_SOCIAL_EMISOR"), texto(rs, "MUNICIPIO_SIN"),
@@ -162,7 +174,8 @@ public class HistorialFacturaOracle {
                 pago, texto(rs, "USUARIO"), lineas, BigDecimal.ZERO, total, sujeto,
                 new Factura.DatosVenta(moneda, cambio, montoMoneda, BigDecimal.ZERO, null, null, null, rs.getString("EMAIL")),
                 sector, feel);
-        var emision = new ResultadoEmision(ResultadoEmision.Estado.ACEPTADA, "feel", false, null, null,
+        var emision = new ResultadoEmision(ResultadoEmision.Estado.ACEPTADA, "feel", false,
+                idFeel.isBlank() ? null : idFeel, marca,
                 "application/pdf", null, cuf, null, jsonLeyenda);
         return new RegistroFactura(factura, emision);
     }
@@ -195,6 +208,56 @@ public class HistorialFacturaOracle {
         return OffsetDateTime.of(fecha, reloj, ZoneOffset.ofHours(-4));
     }
 
+    private static boolean quitarAnulacion(Connection con, long identificador, boolean terceros) {
+        String llamadaSql = terceros
+                ? "{ call GANADERO.SPR_REGISTRAR_REVERSION_TERCEROS(?,?,?) }"
+                : "{ call GANADERO.SPR_REGISTRAR_REVERSION_WEB(?,?,?) }";
+        try {
+            boolean auto = con.getAutoCommit();
+            con.setAutoCommit(false);
+            try (CallableStatement llamada = con.prepareCall(llamadaSql)) {
+                llamada.setLong(1, identificador);
+                llamada.registerOutParameter(2, Types.VARCHAR);
+                llamada.registerOutParameter(3, Types.VARCHAR);
+                llamada.execute();
+                if (!"COD000".equals(llamada.getString(2))) {
+                    con.rollback();
+                    return false;
+                }
+                con.commit();
+                return true;
+            } finally {
+                con.setAutoCommit(auto);
+            }
+        } catch (SQLException ex) {
+            return false;
+        }
+    }
+
+    private static String estadoSin(Connection con, String idDocFiscal) {
+        if (idDocFiscal == null || idDocFiscal.isBlank()) return null;
+        long id;
+        try {
+            id = Long.parseLong(idDocFiscal.trim());
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+        if (id <= 0) return null;
+        try (CallableStatement llamada = con.prepareCall("{ call GANADERO.SPR_OBTENER_ESTADO_SIN_WEB(?,?,?,?,?) }")) {
+            llamada.setLong(1, id);
+            llamada.setNull(2, Types.VARCHAR);
+            llamada.registerOutParameter(3, Types.VARCHAR);
+            llamada.registerOutParameter(4, Types.VARCHAR);
+            llamada.registerOutParameter(5, Types.VARCHAR);
+            llamada.execute();
+            if (!"COD000".equals(llamada.getString(4))) return null;
+            String estado = llamada.getString(3);
+            return estado == null ? null : estado.trim();
+        } catch (SQLException ex) {
+            return null;
+        }
+    }
+
     private static String texto(ResultSet rs, String columna) throws SQLException {
         String valor = rs.getString(columna);
         return valor == null ? "" : valor.trim();
@@ -223,7 +286,9 @@ public class HistorialFacturaOracle {
                 rs.getString("EMAIL"),
                 rs.getString("ORIGEN"),
                 rs.getString("COD_ESTADO_OBSERVACION_SIN"),
-                rs.getString("DESCRIPCION_ESTADO_SIN"));
+                rs.getString("DESCRIPCION_ESTADO_SIN"),
+                rs.getString("COD_ESTADO_FACTURA"),
+                entero(rs, "COD_MOTIVO_ANULACION"));
     }
 
     private static String fecha(Date dia, String hora) {
