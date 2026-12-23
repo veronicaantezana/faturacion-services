@@ -19,17 +19,19 @@ public final class EmitirFactura {
     private final AltaFacturaTerceros altaTerceros;
     private final MapeoParametrosFeel mapeo;
     private final NotificacionCorreoFactura correo;
+    private final MarcaCorreoEnviado marcaCorreo;
 
     public EmitirFactura(List<ReglaFactura> reglas, FacturaStore store, ProveedorFacturacion proveedor,
                          Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
                          AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo,
-                         NotificacionCorreoFactura correo) {
+                         NotificacionCorreoFactura correo, MarcaCorreoEnviado marcaCorreo) {
         this.reglas = reglas.stream().collect(Collectors.toUnmodifiableMap(ReglaFactura::tipo, Function.identity()));
         this.store = store; this.proveedor = proveedor; this.emisor = emisor; this.clock = clock;
         this.altaOracle = altaOracle;
         this.altaTerceros = altaTerceros;
         this.mapeo = mapeo;
         this.correo = correo;
+        this.marcaCorreo = marcaCorreo;
     }
 
     public RegistroFactura emitir(String clave, SolicitudFactura solicitud) {
@@ -39,10 +41,12 @@ public final class EmitirFactura {
         if (regla == null) throw new IllegalArgumentException("Tipo de factura no soportado");
         Factura.Emisor emisorFactura = emisorDe(solicitud);
         // Validate before reserving an immutable, unique invoice number.
-        regla.construir(UUID.randomUUID(), 0, OffsetDateTime.now(clock), emisorFactura, solicitud);
+        OffsetDateTime momento = solicitud.fechaContingencia() != null
+                ? solicitud.fechaContingencia() : OffsetDateTime.now(clock);
+        regla.construir(UUID.randomUUID(), 0, momento, emisorFactura, solicitud);
         FacturaStore.Reserva reserva = store.reservar(clave, solicitud);
         if (!reserva.nueva()) return consultar(reserva.id());
-        Factura factura = regla.construir(reserva.id(), reserva.numero(), OffsetDateTime.now(clock), emisorFactura, solicitud);
+        Factura factura = regla.construir(reserva.id(), reserva.numero(), momento, emisorFactura, solicitud);
         if (solicitud.idEmpresa() != null) {
             MapeoParametrosFeel.Codigos codigos = "NOTA_CREDITO_DEBITO".equals(solicitud.tipo())
                     ? mapeo.consultarDocumento(solicitud.idEmpresa(), solicitud.cliente().tipoDocumento())
@@ -85,8 +89,22 @@ public final class EmitirFactura {
         }
         RegistroFactura registro = new RegistroFactura(factura, resultado, alta);
         store.guardar(factura.id(), registro);
-        correo.facturaEmitida(registro);
+        if (correo.facturaEmitida(registro)) marcarCorreo(factura, alta);
         return registro;
+    }
+
+    private void marcarCorreo(Factura factura, AltaFacturaWeb.Resultado alta) {
+        try {
+            if (alta != null) {
+                marcaCorreo.marcar(alta.idComplemento(), "CI");
+                return;
+            }
+            String externo = factura.feel().idDocFiscalErp(factura.numero());
+            if (externo != null && externo.startsWith("T-"))
+                marcaCorreo.marcar(Long.parseLong(externo.substring(2)), "DFT");
+        } catch (RuntimeException ex) {
+            // La factura ya quedo emitida. El contador se puede completar en el siguiente ciclo.
+        }
     }
     public RegistroFactura consultar(UUID id) {
         return store.buscar(id).orElseThrow(() -> new FacturaNoEncontrada(id));

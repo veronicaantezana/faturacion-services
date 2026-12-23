@@ -48,7 +48,10 @@ public record EmitirCompraVentaRequest(
         @NotBlank @Size(max = 250) String razonSocialEmisor,
         @Size(max = 100) String municipio,
         @Size(max = 250) String direccion,
-        @Size(max = 30) String telefono) {
+        @Size(max = 30) String telefono,
+        Boolean contingencia,
+        @Size(max = 16) String eventoId,
+        @Size(max = 19) String fechaEmisionContingencia) {
 
     public record ItemCompraVenta(
             @NotBlank @Size(max = 50) String codigoProducto,
@@ -86,16 +89,36 @@ public record EmitirCompraVentaRequest(
             case 24 -> FeelMetadata.notaCreditoDebito(datosNota());
             default -> FeelMetadata.compraVenta();
         };
+        java.time.OffsetDateTime fechaContingencia = null;
+        if (Boolean.TRUE.equals(contingencia)) {
+            if (eventoId == null || !eventoId.trim().matches("[0-9]+"))
+                throw new IllegalArgumentException("Falta el codigo del evento significativo");
+            fechaContingencia = fechaDentroDelEvento();
+            feel = feel.conEvento(eventoId.trim());
+        }
         return new SolicitudFactura(tipo,
                 new Factura.Cliente(codigoTipoDocumentoIdentidad, numeroDocumento.trim(), complemento, nombreRazonSocial.trim()),
                 pago, usuario.trim(),
                 items.stream().map(i -> new Factura.Item(i.codigoProducto().trim(), String.valueOf(i.codigoProductoSin()),
                         i.actividadEconomica() == null ? "" : i.actividadEconomica().trim(), i.descripcion().trim(),
                         i.unidadMedida(), i.cantidad(), i.precioUnitario(), i.montoDescuento(), i.numeroSerie(), i.numeroImei())).toList(),
-                descuentoAdicional, codigoSucursal, codigoPuntoVenta, correoCliente, numeroTarjeta,
+                descuentoAdicional, codigoSucursal, codigoPuntoVenta, correoCliente,
+                sector == 24 || pago != 2 ? numeroTarjeta : tarjetaDeDieciseisDigitos(numeroTarjeta),
                 codigoMoneda, tipoCambio, montoGiftCard, codigoExcepcion, cafc, sector, feel,
                 sector == 9 ? java.math.BigDecimal.ZERO.setScale(2) : null,
-                nitEmisor, razonSocialEmisor, municipio, direccion, telefono, idEmpresa);
+                nitEmisor, razonSocialEmisor, municipio, direccion, telefono, idEmpresa, fechaContingencia);
+    }
+
+    private java.time.OffsetDateTime fechaDentroDelEvento() {
+        if (fechaEmisionContingencia == null || fechaEmisionContingencia.isBlank())
+            throw new IllegalArgumentException("Falta la fecha de emision dentro del evento");
+        String texto = fechaEmisionContingencia.trim();
+        if (texto.length() == 16) texto = texto + ":00";
+        try {
+            return java.time.LocalDateTime.parse(texto).atOffset(java.time.ZoneOffset.ofHours(-4));
+        } catch (java.time.format.DateTimeParseException ex) {
+            throw new IllegalArgumentException("La fecha de emision de la contingencia es invalida");
+        }
     }
 
     private com.bga.facturacion_services.facturacion.domain.DatosNotaCredito datosNota() {
@@ -103,9 +126,10 @@ public record EmitirCompraVentaRequest(
                 || fechaEmisionFactura == null || fechaEmisionFactura.isBlank() || montoTotalOriginal == null)
             throw new IllegalArgumentException("Falta el numero, el CUF, la fecha o el monto de la factura original");
         String texto = fechaEmisionFactura.trim();
+        if (texto.length() == 16) texto = texto + ":00";
         java.time.OffsetDateTime fecha;
         try {
-            fecha = texto.length() == 16
+            fecha = texto.length() == 19
                     ? java.time.LocalDateTime.parse(texto).atOffset(java.time.ZoneOffset.ofHours(-4))
                     : java.time.OffsetDateTime.parse(texto);
         } catch (java.time.format.DateTimeParseException ex) {
@@ -114,5 +138,15 @@ public record EmitirCompraVentaRequest(
         return new com.bga.facturacion_services.facturacion.domain.DatosNotaCredito(
                 numeroFacturaOriginal, numeroAutorizacionCuf.trim(), fecha, montoTotalOriginal,
                 montoDescuentoCreditoDebito, null, null);
+    }
+
+    private static String tarjetaDeDieciseisDigitos(String valor) {
+        String digitos = valor == null ? "" : valor.replace(" ", "");
+        if (digitos.length() == 8 && digitos.chars().allMatch(Character::isDigit))
+            digitos = digitos.substring(0, 4) + "00000000" + digitos.substring(4);
+        if (digitos.length() != 16 || !digitos.chars().allMatch(Character::isDigit))
+            throw new IllegalArgumentException(
+                    "La tarjeta debe tener 16 digitos: los 4 primeros, ocho ceros y los 4 ultimos. Ejemplo: 4567000000001234.");
+        return digitos;
     }
 }

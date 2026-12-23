@@ -69,6 +69,13 @@ public record FeelMetadata(
     return new FeelMetadata(3, null, false, "0", false, null, null, null, null, null, null, null, null, nota, null, null);
   }
 
+  public FeelMetadata conEvento(String evento) {
+    return new FeelMetadata(codigoTipoFactura, idDocFiscalErp, esLote, idLoteErp, ultFacturaLote, evento,
+            numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
+            codigoMonedaCatalogo, codigoMetodoPagoErp, montoTotalArrendamientoFinanciero, notaCreditoDebito,
+            nombreEstudiante, periodoFacturado);
+  }
+
   public FeelMetadata conIdDocFiscalErp(String id) {
     return new FeelMetadata(codigoTipoFactura, id, esLote, idLoteErp, ultFacturaLote, eventoId,
             numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,

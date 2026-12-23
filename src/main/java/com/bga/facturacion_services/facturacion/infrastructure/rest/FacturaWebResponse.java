@@ -25,12 +25,14 @@ public record FacturaWebResponse(
         String estadoObservacionSin,
         String descripcionEstadoSin,
         String estadoFactura,
-        Integer codigoMotivoAnulacion) {
+        Integer codigoMotivoAnulacion,
+        Integer contingencia) {
 
     public FacturaWebResponse conEstadoFactura(String estado) {
         return new FacturaWebResponse(identificador, numeroFacturaSin, fechaEmision, nitEmisor, razonSocialEmisor,
                 nombreRazonSocial, numeroDocumento, complemento, codigoDocumentoSector, montoTotal, cuf,
                 estadoSolicitud, codigoSucursal, codigoPuntoVenta, codigoMetodoPago, codigoTipoDocumentoIdentidad,
-                correoCliente, origen, estadoObservacionSin, descripcionEstadoSin, estado, codigoMotivoAnulacion);
+                correoCliente, origen, estadoObservacionSin, descripcionEstadoSin, estado, codigoMotivoAnulacion,
+                contingencia);
     }
 }

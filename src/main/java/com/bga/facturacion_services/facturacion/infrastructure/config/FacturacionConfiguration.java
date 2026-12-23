@@ -4,8 +4,10 @@ import com.bga.facturacion_services.facturacion.application.*;
 import com.bga.facturacion_services.facturacion.domain.*;
 import com.bga.facturacion_services.facturacion.application.feel.DocumentoFeel;
 import com.bga.facturacion_services.facturacion.application.feel.RegistroDocumentosFeel;
+import com.bga.facturacion_services.facturacion.infrastructure.correo.CorreoContingenciaJob;
 import com.bga.facturacion_services.facturacion.infrastructure.correo.CorreoFacturaKafka;
 import com.bga.facturacion_services.facturacion.infrastructure.correo.EstadoSinFiscal;
+import com.bga.facturacion_services.facturacion.infrastructure.persistence.HistorialFacturaOracle;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.*;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.feel.ArmadorSobreFeel;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -39,6 +41,10 @@ public class FacturacionConfiguration {
             @Value("${facturacion.emisor.telefono:}") String telefono) {
         return new Factura.Emisor(nit, nombre, municipio, direccion, sucursal, punto, telefono);
     }
+    @Bean FeelVerificarDocumento verificarDocumentoFeel(RestClient feelRestClient, ObjectMapper json,
+            @Value("${feel.base-url:}") String feelUrl) {
+        return new FeelVerificarDocumento(feelRestClient, json, feelUrl);
+    }
     @Bean VerificacionNit verificacionNit(RestClient feelRestClient, ObjectMapper json,
             @Value("${feel.base-url:}") String feelUrl) {
         return new FeelVerificarNit(feelRestClient, json, feelUrl);
@@ -47,6 +53,18 @@ public class FacturacionConfiguration {
             @Value("${feel.base-url:}") String feelUrl,
             @Value("${facturacion.emisor.nit}") String nit) {
         return new CatalogoProductosFeel(feelRestClient, json, feelUrl, nit);
+    }
+    @Bean CatalogoParametrosFeel catalogoParametrosFeel(RestClient feelRestClient, ObjectMapper json,
+            @Value("${feel.base-url:}") String feelUrl) {
+        return new CatalogoParametrosFeel(feelRestClient, json, feelUrl);
+    }
+    @Bean CatalogoFeelConsulta catalogoFeelConsulta(CatalogoParametrosFeel parametros, CatalogoProductosFeel productos,
+            ObjectMapper json) {
+        return new CatalogoFeelConsulta(parametros, productos, json);
+    }
+    @Bean CufdFeel cufdFeel(RestClient feelRestClient, ObjectMapper json,
+            @Value("${feel.base-url:}") String feelUrl) {
+        return new CufdFeel(feelRestClient, json, feelUrl);
     }
     @Bean RestClient feelRestClient() {
         var fabrica = new SimpleClientHttpRequestFactory();
@@ -80,17 +98,23 @@ public class FacturacionConfiguration {
             @Value("${facturacion.correo.topic:}") String topic,
             @Value("${facturacion.correo.remitente:}") String remitente,
             @Value("${facturacion.correo.canal:2}") String canal,
-            @Value("${facturacion.correo.asunto-emision:Factura Electrónica}") String asuntoEmision,
-            @Value("${facturacion.correo.asunto-anulacion:Factura Electrónica anulada}") String asuntoAnulacion,
+            @Value("${facturacion.correo.asunto-emision:Factura Electronica}") String asuntoEmision,
+            @Value("${facturacion.correo.asunto-anulacion:Factura Electronica anulada}") String asuntoAnulacion,
             @Qualifier("oracleAltaDataSource") ObjectProvider<DataSource> oracle) {
         DataSource ganadero = oracle.getIfAvailable();
         EstadoSinFiscal estadoSin = ganadero == null ? null : new EstadoSinFiscal(ganadero);
         return new CorreoFacturaKafka(json, habilitado, broker, topic, remitente, canal,
                 asuntoEmision, asuntoAnulacion, estadoSin);
     }
+    @Bean CorreoContingenciaJob correoContingencia(MarcaCorreoEnviado marcas, HistorialFacturaOracle historial,
+                                                    NotificacionCorreoFactura correo) {
+        return new CorreoContingenciaJob(marcas, historial, correo);
+    }
     @Bean EmitirFactura emitirFactura(List<ReglaFactura> reglas, FacturaStore store,
             ProveedorFacturacion proveedor, Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
-            AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo, NotificacionCorreoFactura correo) {
-        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, altaTerceros, mapeo, correo);
+            AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo, NotificacionCorreoFactura correo,
+            MarcaCorreoEnviado marcaCorreo) {
+        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, altaTerceros, mapeo, correo,
+                marcaCorreo);
     }
 }

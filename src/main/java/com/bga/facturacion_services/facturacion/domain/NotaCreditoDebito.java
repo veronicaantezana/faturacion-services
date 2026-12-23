@@ -27,9 +27,15 @@ public final class NotaCreditoDebito implements ReglaFactura {
         List<Factura.Linea> lineas = s.detalle().stream().map(LineasFactura::linea).toList();
         BigDecimal devuelto = lineas.stream().map(Factura.Linea::subtotal).reduce(BigDecimal.ZERO, BigDecimal::add)
                 .setScale(2, RoundingMode.HALF_UP);
-        BigDecimal efectivo = devuelto.multiply(IVA).setScale(2, RoundingMode.HALF_UP);
         BigDecimal descuento = nota.montoDescuentoCreditoDebito() == null
-                ? null : LineasFactura.dinero(nota.montoDescuentoCreditoDebito());
+                ? BigDecimal.ZERO.setScale(2, RoundingMode.HALF_UP)
+                : LineasFactura.dinero(nota.montoDescuentoCreditoDebito());
+        if (devuelto.compareTo(nota.montoTotalOriginal()) > 0)
+            throw new IllegalArgumentException("Lo devuelto en el detalle supera el monto de la factura original");
+        if (descuento.compareTo(devuelto) > 0)
+            throw new IllegalArgumentException("El descuento de la nota no puede superar la suma de las lineas");
+        devuelto = devuelto.subtract(descuento).setScale(2, RoundingMode.HALF_UP);
+        BigDecimal efectivo = devuelto.multiply(IVA).setScale(2, RoundingMode.HALF_UP);
         var datos = new DatosNotaCredito(nota.numeroFacturaOriginal(), nota.numeroAutorizacionCuf().trim(),
                 nota.fechaEmisionFactura(), LineasFactura.dinero(nota.montoTotalOriginal()), descuento, devuelto, efectivo);
         var venta = new Factura.DatosVenta(0, BigDecimal.ONE.setScale(2), devuelto, BigDecimal.ZERO.setScale(2),

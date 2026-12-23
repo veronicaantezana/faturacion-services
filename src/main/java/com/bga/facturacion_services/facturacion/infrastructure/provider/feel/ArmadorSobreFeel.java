@@ -25,7 +25,8 @@ public final class ArmadorSobreFeel {
         sobre.put(documento.claveSobre(), documento.armar(factura));
         sobre.put("idDocFiscalERP", meta.idDocFiscalErp(factura.numero()));
         sobre.put("cufd", "");
-        sobre.put("contingencia", false);
+        boolean contingencia = meta.eventoId() != null && !meta.eventoId().isBlank();
+        sobre.put("contingencia", contingencia);
         sobre.put("esLote", meta.esLote());
         sobre.put("emailCliente", FeelConversiones.vacio(factura.venta().correo()));
         sobre.put("telefonoCliente", null);
@@ -33,10 +34,10 @@ public final class ArmadorSobreFeel {
         sobre.put("ultFacturaLote", meta.ultFacturaLote());
         sobre.put("codigoSistemaOrigen", codigoSistemaOrigen.trim());
         sobre.put("codigoTipoFactura", meta.codigoTipoFactura(codigoTipoFacturaDefecto));
-        sobre.put("fueraLinea", null);
+        sobre.put("fueraLinea", false);
         sobre.put("codigoControl", null);
         sobre.put("sincrono", sincrono);
-        sobre.put("eventoId", meta.eventoId());
+        sobre.put("eventoId", contingencia ? Integer.valueOf(meta.eventoId().trim()) : null);
         sobre.put("pruebaDeConexion", null);
         sobre.put("typeTasaCero", null);
         sobre.put("firmado", null);

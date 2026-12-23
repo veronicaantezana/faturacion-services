@@ -27,6 +27,8 @@ public class EmisionCompraVentaController {
     @GetMapping("/{numero}/pdf")
     public ResponseEntity<byte[]> pdf(@PathVariable long numero) {
         var registro = store.buscarPorNumero(numero).orElseThrow(() -> new FacturaNoEncontrada(numero));
+        if (!"908".equals(FacturaEmitidaResponse.codigoRecepcion(registro.emision().respuestaJson())))
+            throw new IllegalArgumentException("No se puede descargar el PDF: el SIN todavía no respondió 908.");
         long visible = AnulacionFeelDatos.numeroOficial(registro.emision().respuestaJson(), numero);
         return ResponseEntity.ok()
                 .contentType(MediaType.APPLICATION_PDF)

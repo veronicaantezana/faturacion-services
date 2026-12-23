@@ -1,6 +1,7 @@
 package com.bga.facturacion_services.facturacion.domain;
 
 import java.math.BigDecimal;
+import java.time.OffsetDateTime;
 import java.util.List;
 
 public record SolicitudFactura(String tipo, Factura.Cliente cliente, int metodoPago,
@@ -10,12 +11,13 @@ public record SolicitudFactura(String tipo, Factura.Cliente cliente, int metodoP
                                Integer codigoExcepcion, String cafc, Integer codigoDocumentoSector,
                                FeelMetadata feel, BigDecimal totalSujetoIvaForzado,
                                String nitEmisor, String razonSocialEmisor, String municipio,
-                               String direccion, String telefono, Long idEmpresa) {
+                               String direccion, String telefono, Long idEmpresa,
+                               OffsetDateTime fechaContingencia) {
     public SolicitudFactura(String tipo, Factura.Cliente cliente, int metodoPago, String usuario,
                             List<Factura.Item> detalle, BigDecimal descuentoAdicional) {
         this(tipo, cliente, metodoPago, usuario, detalle, descuentoAdicional,
                 null, null, null, null, null, null, null, null, null, null, null, null,
-                null, null, null, null, null, null);
+                null, null, null, null, null, null, null);
     }
 }
 

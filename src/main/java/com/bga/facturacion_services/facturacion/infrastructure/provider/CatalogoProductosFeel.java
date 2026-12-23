@@ -26,16 +26,25 @@ public final class CatalogoProductosFeel {
     }
 
     public List<ProductoCatalogo> listar() {
+        return listar(nit);
+    }
+
+    public List<ProductoCatalogo> listar(String nitEmpresa) {
+        String cuerpo = consultar(nitEmpresa);
+        return interpretar(cuerpo, json);
+    }
+
+    public String consultar(String nitEmpresa) {
         if (baseUrl.isEmpty())
             throw new CatalogoNoDisponible("Falta configurar feel.base-url");
-        if (nit.isEmpty())
-            throw new CatalogoNoDisponible("Falta configurar el NIT del emisor");
+        if (nitEmpresa == null || nitEmpresa.isBlank())
+            throw new CatalogoNoDisponible("Falta el NIT de la empresa");
         String url = (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl)
                 + "/ws-catalog/cat/catalogo/listarProductos";
         String cuerpo;
         try {
             cuerpo = restClient.post().uri(url).contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("nit", nit)).retrieve().body(String.class);
+                    .body(Map.of("nit", nitEmpresa.trim())).retrieve().body(String.class);
         } catch (RestClientResponseException ex) {
             throw new CatalogoNoDisponible("FEEL respondio " + ex.getStatusCode().value());
         } catch (RestClientException ex) {
@@ -43,7 +52,7 @@ public final class CatalogoProductosFeel {
         }
         if (cuerpo == null || cuerpo.isBlank())
             throw new CatalogoNoDisponible("FEEL no devolvio el catalogo de productos");
-        return interpretar(cuerpo, json);
+        return cuerpo;
     }
 
     static List<ProductoCatalogo> interpretar(String cuerpo, ObjectMapper json) {

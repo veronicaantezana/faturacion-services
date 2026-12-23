@@ -56,9 +56,14 @@ final class FeelConversiones {
     }
 
     static long tarjeta(String valor) {
-        if (valor == null || valor.isBlank() || !valor.chars().allMatch(Character::isDigit)) return 0L;
+        if (valor == null || valor.isBlank()) return 0L;
+        String digitos = valor.replace(" ", "");
+        if (!digitos.chars().allMatch(Character::isDigit)) return 0L;
+        if (digitos.length() == 8)
+            digitos = digitos.substring(0, 4) + "00000000" + digitos.substring(4);
+        if (digitos.length() != 16) return 0L;
         try {
-            return Long.parseLong(valor);
+            return Long.parseLong(digitos);
         } catch (NumberFormatException ex) {
             return 0L;
         }

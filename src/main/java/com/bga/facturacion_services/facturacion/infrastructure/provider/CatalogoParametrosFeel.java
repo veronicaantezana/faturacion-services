@@ -23,23 +23,27 @@ public final class CatalogoParametrosFeel {
     }
 
     public String codigoDocumento(String nit, int codigoSin) {
+        return codigoErp(consultar(nit, PARAMETRO_DOCUMENTO), json, codigoSin);
+    }
+
+    public String consultar(String nit, String parametro) {
         if (baseUrl.isEmpty())
             throw new CatalogoNoDisponible("Falta configurar feel.base-url");
         if (nit == null || nit.isBlank())
-            throw new CatalogoNoDisponible("Falta el NIT del emisor");
+            throw new CatalogoNoDisponible("Falta el NIT de la empresa");
+        if (parametro == null || parametro.isBlank())
+            throw new CatalogoNoDisponible("Falta el nombre del catalogo");
         String url = (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl)
                 + "/ws-catalog/cat/catalogo/listarParametros";
-        String cuerpo;
         try {
-            cuerpo = restClient.post().uri(url).contentType(MediaType.APPLICATION_JSON)
-                    .body(Map.of("parametro", PARAMETRO_DOCUMENTO, "nit", nit.trim()))
+            return restClient.post().uri(url).contentType(MediaType.APPLICATION_JSON)
+                    .body(Map.of("parametro", parametro.trim(), "nit", nit.trim()))
                     .retrieve().body(String.class);
         } catch (RestClientResponseException ex) {
-            throw new CatalogoNoDisponible("FEEL respondio " + ex.getStatusCode().value() + " al consultar el tipo de documento");
+            throw new CatalogoNoDisponible("FEEL respondio " + ex.getStatusCode().value() + " al consultar " + parametro);
         } catch (RestClientException ex) {
-            throw new CatalogoNoDisponible("No se pudo consultar el tipo de documento en FEEL");
+            throw new CatalogoNoDisponible("No se pudo consultar " + parametro + " en FEEL");
         }
-        return codigoErp(cuerpo, json, codigoSin);
     }
 
     static String codigoErp(String cuerpo, ObjectMapper json, int codigoSin) {

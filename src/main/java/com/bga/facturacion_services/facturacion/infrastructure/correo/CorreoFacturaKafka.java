@@ -27,9 +27,9 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
     private static final Logger log = LoggerFactory.getLogger(CorreoFacturaKafka.class);
     private static final String CUERPO_EMISION = "<p>Estimado cliente, adjuntamos su factura.</p>";
     private static final String CUERPO_ANULACION = "<p>Estimado cliente, su factura fue anulada.</p>";
-    private static final String ASUNTO_REVERSION = "Reversión de anulación de factura";
+    private static final String ASUNTO_REVERSION = "Reversión de anulacion de factura";
     private static final String CUERPO_REVERSION =
-            "<p>Estimado cliente, la anulación de su factura fue revertida. La factura vuelve a ser válida.</p>";
+            "<p>Estimado cliente, la anulacion de su factura fue revertida. La factura vuelve a ser válida.</p>";
 
     private final ObjectMapper json;
     private final boolean habilitado;
@@ -40,6 +40,7 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
     private final String asuntoEmision;
     private final String asuntoAnulacion;
     private final EstadoSinFiscal estadoSin;
+    private volatile KafkaProducer<String, String> productor;
 
     public CorreoFacturaKafka(ObjectMapper json, boolean habilitado, String broker, String topic,
                               String remitente, String canal, String asuntoEmision, String asuntoAnulacion,
@@ -57,37 +58,43 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
     }
 
     @Override
-    public void facturaEmitida(RegistroFactura registro) {
-        if (registro.emision().estado() != ResultadoEmision.Estado.ACEPTADA) return;
-        if (registro.emision().cuf() == null || registro.emision().cuf().isBlank()) return;
+    public boolean facturaEmitida(RegistroFactura registro) {
+        if (registro.emision().estado() != ResultadoEmision.Estado.ACEPTADA) return false;
+        if (registro.emision().cuf() == null || registro.emision().cuf().isBlank()) return false;
         String codigo = codigoValidado(registro);
         if (!"908".equals(codigo)) {
             log.info("Correo no publicado: la factura {} tiene estado SIN {} y solo se envia con 908",
                     registro.factura().numero(), codigo == null ? "sin codigo" : codigo);
-            return;
+            return false;
         }
-        publicar(registro, asuntoEmision, CUERPO_EMISION);
+        return publicar(registro, asuntoEmision, CUERPO_EMISION);
     }
 
     @Override
-    public void facturaAnulada(RegistroFactura registro) {
+    public boolean facturaAnulada(RegistroFactura registro) {
         String codigo = codigoAnulacion(registro);
         if (!"905".equals(codigo)) {
             log.info("Correo no publicado: la factura {} tiene estado SIN {} y solo se envia con 905",
                     registro.factura().numero(), codigo == null ? "sin codigo" : codigo);
-            return;
+            return false;
         }
-        publicar(registro, asuntoAnulacion, CUERPO_ANULACION);
+        return publicar(registro, asuntoAnulacion, CUERPO_ANULACION);
     }
 
     @Override
-    public void facturaRevertida(RegistroFactura registro) {
-        if (registro.emision().cuf() == null || registro.emision().cuf().isBlank()) return;
-        publicar(registro, ASUNTO_REVERSION, CUERPO_REVERSION);
+    public boolean facturaRevertida(RegistroFactura registro) {
+        if (registro.emision().cuf() == null || registro.emision().cuf().isBlank()) return false;
+        String codigo = codigoAnulacion(registro);
+        if (!"907".equals(codigo)) {
+            log.info("Correo no publicado: la factura {} tiene estado SIN {} y solo se envia con 907",
+                    registro.factura().numero(), codigo == null ? "sin codigo" : codigo);
+            return false;
+        }
+        return publicar(registro, ASUNTO_REVERSION, CUERPO_REVERSION);
     }
 
     @Override
-    public void reenviar(RegistroFactura registro) {
+    public boolean reenviar(RegistroFactura registro) {
         if (registro.emision().cuf() == null || registro.emision().cuf().isBlank())
             throw new IllegalArgumentException("Esta factura no tiene CUF para enviar el correo");
         if (estadoSin == null)
@@ -112,6 +119,7 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
         }
         if (!publicar(registro, asunto, cuerpo))
             throw new IllegalArgumentException("No se pudo publicar el correo. La factura tiene que tener correo del cliente.");
+        return true;
     }
 
     private boolean publicar(RegistroFactura registro, String asunto, String html) {
@@ -203,19 +211,30 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
     }
 
     private void enviar(String clave, String valor) {
-        Properties propiedades = new Properties();
-        propiedades.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, broker);
-        propiedades.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
-        propiedades.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
-        propiedades.put(ProducerConfig.ACKS_CONFIG, "1");
-        propiedades.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, "3000");
-        propiedades.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, "5000");
-        propiedades.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, "8000");
-        propiedades.put("security.protocol", "PLAINTEXT");
-        try (KafkaProducer<String, String> productor = new KafkaProducer<>(propiedades)) {
-            productor.send(new ProducerRecord<>(topic, clave, valor)).get();
+        try {
+            productor().send(new ProducerRecord<>(topic, clave, valor)).get();
         } catch (Exception ex) {
             throw new IllegalStateException(ex.getMessage(), ex);
+        }
+    }
+
+    private KafkaProducer<String, String> productor() {
+        KafkaProducer<String, String> actual = productor;
+        if (actual != null) return actual;
+        synchronized (this) {
+            if (productor == null) {
+                Properties propiedades = new Properties();
+                propiedades.put(ProducerConfig.BOOTSTRAP_SERVERS_CONFIG, broker);
+                propiedades.put(ProducerConfig.KEY_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+                propiedades.put(ProducerConfig.VALUE_SERIALIZER_CLASS_CONFIG, StringSerializer.class.getName());
+                propiedades.put(ProducerConfig.ACKS_CONFIG, "1");
+                propiedades.put(ProducerConfig.MAX_BLOCK_MS_CONFIG, "3000");
+                propiedades.put(ProducerConfig.REQUEST_TIMEOUT_MS_CONFIG, "5000");
+                propiedades.put(ProducerConfig.DELIVERY_TIMEOUT_MS_CONFIG, "8000");
+                propiedades.put("security.protocol", "PLAINTEXT");
+                productor = new KafkaProducer<>(propiedades);
+            }
+            return productor;
         }
     }
 }

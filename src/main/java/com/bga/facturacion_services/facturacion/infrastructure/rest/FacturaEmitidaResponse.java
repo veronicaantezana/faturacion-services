@@ -19,7 +19,8 @@ public record FacturaEmitidaResponse(
         BigDecimal montoTotalMoneda, BigDecimal montoGiftCard, BigDecimal descuentoAdicional,
         Integer codigoExcepcion, String cafc, String leyenda, String usuario, int codigoDocumentoSector,
         String modoEmision, String estado, boolean reversionAnulacionUtilizada, List<ItemEmitido> items,
-        Long idComplemento, Long nroSolicitud, String mensajeEnvio) {
+        Long idComplemento, Long nroSolicitud, String mensajeEnvio, boolean enviadaFeel,
+        String codigoRecepcionSin) {
 
     public record ItemEmitido(String actividadEconomica, long codigoProductoSin, String codigoProducto,
                               String descripcion, BigDecimal cantidad, int unidadMedida, String unidadMedidaDescripcion,
@@ -56,7 +57,20 @@ public record FacturaEmitidaResponse(
                         linea.item().numeroSerie(), linea.item().numeroImei())).toList(),
                 registro.alta() == null ? null : registro.alta().idComplemento(),
                 registro.alta() == null ? null : registro.alta().nroSolicitud(),
-                emision.mensaje());
+                emision.mensaje(), emision.enviadaAFeel(), codigoRecepcion(emision.respuestaJson()));
+    }
+
+    public static String codigoRecepcion(String cuerpo) {
+        if (cuerpo == null || cuerpo.isBlank()) return "";
+        try {
+            var proceso = new com.fasterxml.jackson.databind.ObjectMapper()
+                    .readTree(cuerpo).path("proceso").path("codigoRecepcion");
+            if (proceso.isMissingNode() || proceso.isNull()) return "";
+            String texto = proceso.asText("").trim();
+            return texto.isEmpty() || "0".equals(texto) ? "" : texto;
+        } catch (RuntimeException | java.io.IOException ex) {
+            return "";
+        }
     }
 
     private static String tipoDocumento(int codigo) {

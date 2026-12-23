@@ -83,6 +83,35 @@ public final class AltaFacturaTercerosOracle implements AltaFacturaTerceros {
         } catch (Exception ex) {
             throw new IllegalStateException("No se pudo guardar la respuesta de FEEL en DFT_MAESTRO_COMPLEMENTO", ex);
         }
+        if (emision.estado() == ResultadoEmision.Estado.CONTINGENCIA)
+            marcarContingencia(alta.idMaestro());
+    }
+
+    private void marcarContingencia(long idMaestro) {
+        try (Connection conexion = oracle.getConnection()) {
+            conexion.setAutoCommit(false);
+            try (CallableStatement llamada = conexion.prepareCall(
+                    "{ call GANADERO.SPR_MARCAR_CONTINGENCIA_TERCEROS(?,?,?) }")) {
+                llamada.setLong(1, idMaestro);
+                llamada.registerOutParameter(2, Types.VARCHAR);
+                llamada.registerOutParameter(3, Types.VARCHAR);
+                llamada.execute();
+                String codigo = llamada.getString(2);
+                if (codigo != null && !codigo.isBlank() && !"COD000".equals(codigo)) {
+                    conexion.rollback();
+                    throw new IllegalStateException(codigo + " " + llamada.getString(3));
+                }
+                conexion.commit();
+            } catch (RuntimeException ex) {
+                conexion.rollback();
+                throw ex;
+            }
+        } catch (RuntimeException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException(
+                    "No se pudo marcar la contingencia del sector educativo. Compile GANADERO.SPR_MARCAR_CONTINGENCIA_TERCEROS.", ex);
+        }
     }
 
     private void cargar(CallableStatement llamada, Factura factura) throws Exception {
