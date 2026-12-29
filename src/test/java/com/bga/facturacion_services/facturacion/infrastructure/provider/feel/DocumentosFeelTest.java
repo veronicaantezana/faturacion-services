@@ -26,6 +26,30 @@ class DocumentosFeelTest {
         assertThat(json.get("facturaCompraVenta").isNull()).isFalse();
         assertThat(json.get("notaMonedaExtranjera").isNull()).isTrue();
         assertThat(json.get("codigoTipoFactura").asInt()).isEqualTo(1);
+        assertThat(json.get("esLote").asBoolean()).isFalse();
+        assertThat(json.get("idLoteERP").asText()).isEqualTo("0");
+        assertThat(json.get("ultFacturaLote").asBoolean()).isFalse();
+    }
+
+    @Test
+    void compraVentaDeLoteMarcaLaUltimaFactura() throws Exception {
+        var solicitud = new SolicitudFactura("COMPRA_VENTA", new Factura.Cliente(1, "123", null, "Cliente"),
+                1, "admin", List.of(new Factura.Item("P1", "99100", "620000", "Producto", 58,
+                BigDecimal.ONE, BigDecimal.TEN, null)), null,
+                null, null, null, null, null, null, null, null, null, 1,
+                FeelMetadata.compraVenta().conLote(true, "LOTE-100", true),
+                null, "123", "EMPRESA", "La Paz", "Dir", null, null, null);
+        var factura = new com.bga.facturacion_services.facturacion.domain.CompraVenta().construir(
+                UUID.randomUUID(), 2, OffsetDateTime.parse("2026-11-05T12:00:00-04:00"),
+                new Factura.Emisor("123", "EMPRESA", "La Paz", "Dir", 0, 0), solicitud);
+        var armador = new ArmadorSobreFeel(new RegistroDocumentosFeel(
+                List.of(new FeelCompraVentaDocumento(), new FeelNotaMonedaExtranjeraDocumento())));
+        var json = new ObjectMapper().readTree(new ObjectMapper().writeValueAsString(
+                armador.armar(factura, "SIST", 1, false)));
+        assertThat(json.get("esLote").asBoolean()).isTrue();
+        assertThat(json.get("idLoteERP").asText()).isEqualTo("LOTE-100");
+        assertThat(json.get("ultFacturaLote").asBoolean()).isTrue();
+        assertThat(json.get("contingencia").asBoolean()).isFalse();
     }
 
     @Test
@@ -94,7 +118,7 @@ class DocumentosFeelTest {
                 List.of(new Factura.Item("P1", "99100", "850000", "Mensualidad", 57,
                         BigDecimal.ONE, new BigDecimal("100.00"), null)),
                 null, null, null, null, null, 1, BigDecimal.ONE, null, null, null, 11,
-                FeelMetadata.sectorEducativo("ANA PEREZ", "MARZO 2026"),
+                FeelMetadata.sectorEducativo("ANA PEREZ", "MARZO 2026").conLote(true, "LOTE-11", false),
                 null, "123", "COLEGIO", "Santa Cruz", "Dir", null, null, null);
         var factura = new com.bga.facturacion_services.facturacion.domain.SectorEducativo().construir(
                 UUID.randomUUID(), 4, OffsetDateTime.parse("2026-11-05T12:00:00-04:00"),
@@ -113,6 +137,9 @@ class DocumentosFeelTest {
         assertThat(cabecera.get("codigoDocumentoSector").asInt()).isEqualTo(11);
         assertThat(json.get("facturaCompraVenta").isNull()).isTrue();
         assertThat(json.get("codigoTipoFactura").asInt()).isEqualTo(1);
+        assertThat(json.get("esLote").asBoolean()).isTrue();
+        assertThat(json.get("idLoteERP").asText()).isEqualTo("LOTE-11");
+        assertThat(json.get("ultFacturaLote").asBoolean()).isFalse();
     }
 
     @Test

@@ -38,6 +38,8 @@ public final class SectorEducativo implements ReglaFactura {
         var venta = new Factura.DatosVenta(moneda, cambio, montoMoneda, gift, vacioNulo(s.numeroTarjeta()),
                 s.codigoExcepcion(), vacioNulo(s.cafc()), vacioNulo(s.correo()));
         FeelMetadata feel = FeelMetadata.sectorEducativo(vacioNulo(estudiante), periodo.trim());
+        if (s.feel() != null && s.feel().esLote())
+            feel = feel.conLote(true, s.feel().idLoteErp(), s.feel().ultFacturaLote());
         return new Factura(id, numero, tipo(), fecha, emisor, s.cliente(), s.metodoPago(), s.usuario(),
                 lineas, descuento, total, sujeto, venta, 11, feel);
     }

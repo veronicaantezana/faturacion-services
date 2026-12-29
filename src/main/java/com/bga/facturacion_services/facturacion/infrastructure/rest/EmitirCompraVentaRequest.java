@@ -31,6 +31,7 @@ public record EmitirCompraVentaRequest(
         @Size(max = 30) String idDocFiscalErp,
         Boolean esLote,
         @Size(max = 30) String idLoteErp,
+        Boolean ultFacturaLote,
         @DecimalMin("0") BigDecimal ingresoDiferenciaCambio,
         Integer codigoTipoOperacion,
         @DecimalMin(value = "0", inclusive = false) BigDecimal tipoCambioOficial,
@@ -89,6 +90,14 @@ public record EmitirCompraVentaRequest(
             case 24 -> FeelMetadata.notaCreditoDebito(datosNota());
             default -> FeelMetadata.compraVenta();
         };
+        if (Boolean.TRUE.equals(esLote) && (sector != 9 || ultFacturaLote != null)) {
+            if (Boolean.TRUE.equals(contingencia))
+                throw new IllegalArgumentException("El lote masivo no se envia junto con un evento significativo");
+            String idLote = idLoteErp == null ? "" : idLoteErp.trim();
+            if (idLote.isBlank() || "0".equals(idLote))
+                throw new IllegalArgumentException("Falta el identificador del lote");
+            feel = feel.conLote(true, idLote, Boolean.TRUE.equals(ultFacturaLote));
+        }
         java.time.OffsetDateTime fechaContingencia = null;
         if (Boolean.TRUE.equals(contingencia)) {
             if (eventoId == null || !eventoId.trim().matches("[0-9]+"))

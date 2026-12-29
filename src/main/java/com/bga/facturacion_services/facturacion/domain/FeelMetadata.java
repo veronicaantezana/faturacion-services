@@ -76,6 +76,14 @@ public record FeelMetadata(
             nombreEstudiante, periodoFacturado);
   }
 
+  public FeelMetadata conLote(boolean lote, String idLote, boolean ultima) {
+    String id = idLote == null || idLote.isBlank() ? "0" : idLote.trim();
+    return new FeelMetadata(codigoTipoFactura, idDocFiscalErp, lote, lote ? id : "0", lote && ultima, eventoId,
+            numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
+            codigoMonedaCatalogo, codigoMetodoPagoErp, montoTotalArrendamientoFinanciero, notaCreditoDebito,
+            nombreEstudiante, periodoFacturado);
+  }
+
   public FeelMetadata conIdDocFiscalErp(String id) {
     return new FeelMetadata(codigoTipoFactura, id, esLote, idLoteErp, ultFacturaLote, eventoId,
             numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
