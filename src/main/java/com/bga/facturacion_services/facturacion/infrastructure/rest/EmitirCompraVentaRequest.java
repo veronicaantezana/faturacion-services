@@ -52,7 +52,8 @@ public record EmitirCompraVentaRequest(
         @Size(max = 30) String telefono,
         Boolean contingencia,
         @Size(max = 16) String eventoId,
-        @Size(max = 19) String fechaEmisionContingencia) {
+        @Size(max = 19) String fechaEmisionContingencia,
+        Boolean envioPaquete) {
 
     public record ItemCompraVenta(
             @NotBlank @Size(max = 50) String codigoProducto,
@@ -105,6 +106,12 @@ public record EmitirCompraVentaRequest(
             fechaContingencia = fechaDentroDelEvento();
             feel = feel.conEvento(eventoId.trim());
         }
+        boolean paquete = Boolean.TRUE.equals(envioPaquete);
+        if (paquete && !Boolean.TRUE.equals(contingencia))
+            throw new IllegalArgumentException("El envio por paquete solo aplica a un evento significativo");
+        if (paquete && Boolean.TRUE.equals(esLote))
+            throw new IllegalArgumentException("El envio por paquete no se combina con el lote masivo");
+        if (paquete) feel = feel.conPaquete(true);
         return new SolicitudFactura(tipo,
                 new Factura.Cliente(codigoTipoDocumentoIdentidad, numeroDocumento.trim(), complemento, nombreRazonSocial.trim()),
                 pago, usuario.trim(),
@@ -115,7 +122,7 @@ public record EmitirCompraVentaRequest(
                 sector == 24 || pago != 2 ? numeroTarjeta : tarjetaDeDieciseisDigitos(numeroTarjeta),
                 codigoMoneda, tipoCambio, montoGiftCard, codigoExcepcion, cafc, sector, feel,
                 sector == 9 ? java.math.BigDecimal.ZERO.setScale(2) : null,
-                nitEmisor, razonSocialEmisor, municipio, direccion, telefono, idEmpresa, fechaContingencia);
+                nitEmisor, razonSocialEmisor, municipio, direccion, telefono, idEmpresa, fechaContingencia, paquete);
     }
 
     private java.time.OffsetDateTime fechaDentroDelEvento() {

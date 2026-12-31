@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <!-- Los valores se cambian en application.properties, en las claves facturacion.log.* -->
+    <springProperty name="LOG_FILE" source="facturacion.log.archivo"
+                    defaultValue="C:/LogErrores/FacturacionWeb/logFacturacionWeb.%d{ddMMyyyy}.txt"/>
+    <springProperty name="LOG_DESTINO" source="facturacion.log.destino" defaultValue="archivo"/>
+    <springProperty name="LOG_DIAS" source="facturacion.log.dias" defaultValue="30"/>
+    <springProperty name="LOG_ZONA" source="facturacion.log.zona-horaria" defaultValue="America/La_Paz"/>
+    <springProperty name="LOG_COMPONENTE" source="spring.application.name" defaultValue="facturacion-services"/>
+
+    <appender name="SALIDA" class="com.bga.facturacion_services.facturacion.infrastructure.log.SalidaLog">
+        <destino>${LOG_DESTINO}</destino>
+        <archivo>${LOG_FILE}</archivo>
+        <dias>${LOG_DIAS}</dias>
+        <zonaHoraria>${LOG_ZONA}</zonaHoraria>
+        <componente>${LOG_COMPONENTE}</componente>
+    </appender>
+
+    <!-- Librerias que en INFO o WARN escriben configuracion, servidores o datos de conexion -->
+    <logger name="org.apache.kafka" level="ERROR"/>
+    <logger name="org.hibernate" level="WARN"/>
+    <logger name="org.hibernate.orm.connections" level="ERROR"/>
+    <logger name="org.hibernate.engine.jdbc.spi.SqlExceptionHelper" level="OFF"/>
+    <logger name="com.zaxxer.hikari" level="WARN"/>
+    <logger name="org.springframework.boot.autoconfigure.h2" level="OFF"/>
+    <logger name="org.springframework" level="WARN"/>
+    <logger name="org.apache.catalina" level="WARN"/>
+    <logger name="org.apache.coyote" level="WARN"/>
+    <logger name="org.apache.tomcat" level="WARN"/>
+
+    <root level="INFO">
+        <appender-ref ref="SALIDA"/>
+    </root>
+</configuration>

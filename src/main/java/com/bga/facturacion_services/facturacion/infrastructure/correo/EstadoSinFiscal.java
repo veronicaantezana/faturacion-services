@@ -1,5 +1,6 @@
 package com.bga.facturacion_services.facturacion.infrastructure.correo;
 
+import com.bga.facturacion_services.facturacion.infrastructure.log.RegistroLog;
 import java.sql.CallableStatement;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -33,13 +34,13 @@ public final class EstadoSinFiscal {
             llamada.execute();
             String codigo = llamada.getString(4);
             if (codigo != null && !"COD000".equals(codigo)) {
-                log.warn("No se pudo leer el estado SIN: {} {}", codigo, llamada.getString(5));
+                log.warn("No se pudo leer el estado SIN. Codigo {}", RegistroLog.codigoSeguro(codigo));
                 return null;
             }
             String estado = llamada.getString(3);
             return estado == null ? null : estado.trim();
         } catch (SQLException ex) {
-            log.warn("No se pudo leer el estado SIN. Compile GANADERO.SPR_OBTENER_ESTADO_SIN_WEB. {}", ex.getMessage());
+            log.error("No se pudo leer el estado SIN. Revise GANADERO.SPR_OBTENER_ESTADO_SIN_WEB", ex);
             return null;
         }
     }

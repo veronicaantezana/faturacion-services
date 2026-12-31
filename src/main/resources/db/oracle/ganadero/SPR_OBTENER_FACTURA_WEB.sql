@@ -1,4 +1,5 @@
 -- Cabecera y detalle para armar el PDF del historial web. No guarda el archivo.
+-- JSON_ENVIO y JSON_RESPUESTA completan los datos que no tienen columna propia.
 -- Conexion GANADERO. Selecciona el CREATE OR REPLACE, sin la linea /, y Ctrl+Enter.
 
 CREATE OR REPLACE PROCEDURE GANADERO.SPR_OBTENER_FACTURA_WEB (
@@ -71,10 +72,13 @@ BEGIN
                    m.COD_DOCUMENTO_SECTOR, m.COD_CLIENTE, m.LEYENDA_FEEL AS LEYENDA,
                    m.COD_ESTADO_FACTURA, m.ID_DOC_FISCAL_FEEL,
                    m.NOMBRE_DEUDOR, m.PERIODO_FACTURADO,
-                   CAST(NULL AS VARCHAR2(4000)) AS JSON_ENVIO
+                   s.JSON_DATO_ENVIO AS JSON_ENVIO,
+                   s.JSON_DATO_RESPUESTA AS JSON_RESPUESTA,
+                   m.MONTO_DESCUENTO,
+                   'DFT' AS ORIGEN
               FROM GANADERO.DFT_MAESTRO_COMPLEMENTO m
              OUTER APPLY (
-                    SELECT s.FECHA_CREACION, s.HORA_CREACION
+                    SELECT s.FECHA_CREACION, s.HORA_CREACION, s.JSON_DATO_ENVIO, s.JSON_DATO_RESPUESTA
                       FROM GANADERO.DFT_SOLICITUDES_ENVIO s
                      WHERE s.COD_MAESTRO_COMPLEMENTO = m.IDENTIFICADOR
                        AND s.TZ_LOCK = 0
@@ -112,7 +116,15 @@ BEGIN
                  WHERE s.COD_CI_FACTURA_COMPLEMENTO = c.IDENTIFICADOR
                    AND s.TZ_LOCK = 0
                  ORDER BY s.IDENTIFICADOR DESC
-                 FETCH FIRST 1 ROW ONLY) AS JSON_ENVIO
+                 FETCH FIRST 1 ROW ONLY) AS JSON_ENVIO,
+               (SELECT s.JSON_DATO_RESPUESTA
+                  FROM GANADERO.FAC_SOLICITUDES_ENVIO s
+                 WHERE s.COD_CI_FACTURA_COMPLEMENTO = c.IDENTIFICADOR
+                   AND s.TZ_LOCK = 0
+                 ORDER BY s.IDENTIFICADOR DESC
+                 FETCH FIRST 1 ROW ONLY) AS JSON_RESPUESTA,
+               c.MONTO_DESCUENTO,
+               'CI' AS ORIGEN
           FROM GANADERO.CI_FACTURA_COMPLEMENTO c
          WHERE c.IDENTIFICADOR = pInIdComplemento
            AND USUARIO = 'web'

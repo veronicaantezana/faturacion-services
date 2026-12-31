@@ -35,6 +35,13 @@ CREATE OR REPLACE PROCEDURE GANADERO.SPR_REGISTRAR_FACTURA_TERCEROS (
     pInDetalleJson               IN CLOB,
     pInCodSistemaOrigen          IN VARCHAR2,
     pInUsuario                   IN VARCHAR2,
+    pInEstadoEnvio               IN VARCHAR2,
+    pInContingencia              IN NUMBER,
+    pInCodEvento                 IN NUMBER,
+    pInFechaEmision              IN VARCHAR2,
+    pInEsLote                    IN NUMBER,
+    pInNroLote                   IN NUMBER,
+    pInUltFacturaLote            IN NUMBER,
     pOutIdMaestro                OUT NUMBER,
     pOutNroSolicitud             OUT NUMBER,
     pOutCodError                 OUT VARCHAR2,
@@ -46,19 +53,57 @@ CREATE OR REPLACE PROCEDURE GANADERO.SPR_REGISTRAR_FACTURA_TERCEROS (
     lIntNroSolicitud    NUMBER(16);
     lStrCodError        VARCHAR2(20);
     lStrMensaje         VARCHAR2(500);
+    lStrEstadoEnvio     VARCHAR2(1);
+    lIntContingencia    NUMBER(1);
+    lIntCodEvento       NUMBER(16);
+    lDatFechaEmision    DATE;
+    lIntEsLote          NUMBER(1);
+    lIntNroLote         NUMBER(16);
+    lIntUltFacturaLote  NUMBER(1);
 BEGIN
     /*========================================================================================
         Autor      : Ruth Veronica Antezana Espinoza
         Fecha      : 01/12/2026
         Descripcion: Alta de factura sector educativo recibida desde Angular.
                      Inserta DFT_MAESTRO_COMPLEMENTO, DFT_DETALLE_COMPLEMENTO
-                     y DFT_SOLICITUDES_ENVIO en estado P.
+                     y DFT_SOLICITUDES_ENVIO. El envio individual nace en P.
+                     El envio por paquete de contingencia nace en C.
+                     El envio por lote masivo nace en M.
                      El id que viaja a FEEL es T- mas el identificador del maestro.
         Referencia : PKG_DFT_FACTURACION_TERCEROS
         ========================================================================================
     */
     lStrCodError := 'COD000';
     lStrMensaje  := NULL;
+    lStrEstadoEnvio  := NVL(TRIM(pInEstadoEnvio), 'P');
+    lIntContingencia := NVL(pInContingencia, 0);
+    lIntCodEvento    := NVL(pInCodEvento, 0);
+    lDatFechaEmision := NULL;
+    IF pInFechaEmision IS NOT NULL AND TRIM(pInFechaEmision) IS NOT NULL THEN
+        lDatFechaEmision := TO_DATE(SUBSTR(TRIM(pInFechaEmision), 1, 19), 'YYYY-MM-DD HH24:MI:SS');
+    END IF;
+
+    lIntEsLote         := NVL(pInEsLote, 0);
+    lIntNroLote        := NVL(pInNroLote, 0);
+    lIntUltFacturaLote := NVL(pInUltFacturaLote, 0);
+
+    IF lStrEstadoEnvio NOT IN ('P', 'C', 'M') THEN
+        lStrCodError := 'TER005';
+        lStrMensaje  := 'El estado de envio solo puede ser P, C o M';
+        RAISE lExcError;
+    END IF;
+
+    IF lStrEstadoEnvio = 'C' AND (lIntContingencia <> 1 OR lIntCodEvento <= 0 OR lDatFechaEmision IS NULL) THEN
+        lStrCodError := 'TER006';
+        lStrMensaje  := 'El envio por paquete exige contingencia, evento y fecha';
+        RAISE lExcError;
+    END IF;
+
+    IF lStrEstadoEnvio = 'M' AND (lIntEsLote <> 1 OR lIntContingencia = 1) THEN
+        lStrCodError := 'TER007';
+        lStrMensaje  := 'El envio por lote exige ES_LOTE y no admite contingencia';
+        RAISE lExcError;
+    END IF;
 
     IF pInNitEmisor IS NULL
        OR pInRazonSocialEmisor IS NULL
@@ -125,10 +170,10 @@ BEGIN
            'BOLIVIA', 'BOLIVIA',
            pInNitEmisor, pInRazonSocialEmisor, 0, NVL(pInCodPuntoVenta, 0), pInCodMetodoPago,
            NVL(pInNumeroTarjeta, 0), pInCodDocumentoSector, pInCodSistemaOrigen, NVL(pInCodTipoFactura, 1),
-           0, pInCafc, 0, 0, 0, 0,
-           NULL, NULL, NULL, NULL,
+           lIntCodEvento, pInCafc, lIntContingencia, lIntEsLote, lIntNroLote, lIntUltFacturaLote,
+           NULL, NULL, lDatFechaEmision, NULL,
            NULL, NULL, NULL, NULL, NVL(pInSucursalSin, 0),
-           pInMunicipioSin, 'P', 'P', NULL,
+           pInMunicipioSin, lStrEstadoEnvio, 'P', NULL,
            NULL, NULL, NULL, pInUsuario,
            'WEB', 0, NULL, pInNumeroDocumento
     );
@@ -173,7 +218,7 @@ BEGIN
            TZ_LOCK, COD_SOLICITUDES_CONFIRMACION, COD_MAESTRO_COMPLEMENTO,
            JSON_DATO_ENVIO, JSON_DATO_RESPUESTA
     ) VALUES (
-           lIntNroSolicitud, NULL, 'P', TRUNC(SYSDATE), TO_CHAR(SYSDATE, 'HH24:MI:SS'),
+           lIntNroSolicitud, NULL, lStrEstadoEnvio, TRUNC(SYSDATE), TO_CHAR(SYSDATE, 'HH24:MI:SS'),
            0, 0, lIntIdMaestro,
            NULL, NULL
     );

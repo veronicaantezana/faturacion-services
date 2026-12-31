@@ -8,6 +8,8 @@ public interface AltaFacturaWeb {
 
     default void guardarRespuestaFeel(Resultado alta, ResultadoEmision emision) {}
 
+    default void guardarJsonPaquete(Resultado alta, String jsonEnvio) {}
+
     record Resultado(long idComplemento, long nroSolicitud) {}
 
     class Rechazo extends RuntimeException {

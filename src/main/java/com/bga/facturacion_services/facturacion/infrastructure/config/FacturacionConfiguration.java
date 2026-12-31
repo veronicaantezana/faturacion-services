@@ -4,9 +4,13 @@ import com.bga.facturacion_services.facturacion.application.*;
 import com.bga.facturacion_services.facturacion.domain.*;
 import com.bga.facturacion_services.facturacion.application.feel.DocumentoFeel;
 import com.bga.facturacion_services.facturacion.application.feel.RegistroDocumentosFeel;
-import com.bga.facturacion_services.facturacion.infrastructure.correo.CorreoContingenciaJob;
+import com.bga.facturacion_services.facturacion.infrastructure.correo.CorreoPendienteJob;
 import com.bga.facturacion_services.facturacion.infrastructure.correo.CorreoFacturaKafka;
 import com.bga.facturacion_services.facturacion.infrastructure.correo.EstadoSinFiscal;
+import com.bga.facturacion_services.facturacion.infrastructure.paquete.ContingenciaPaqueteJob;
+import com.bga.facturacion_services.facturacion.infrastructure.paquete.LoteMasivoJob;
+import com.bga.facturacion_services.facturacion.infrastructure.persistence.ContingenciaPaqueteOracle;
+import com.bga.facturacion_services.facturacion.infrastructure.persistence.LoteMasivoOracle;
 import com.bga.facturacion_services.facturacion.infrastructure.persistence.HistorialFacturaOracle;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.*;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.feel.ArmadorSobreFeel;
@@ -106,15 +110,27 @@ public class FacturacionConfiguration {
         return new CorreoFacturaKafka(json, habilitado, broker, topic, remitente, canal,
                 asuntoEmision, asuntoAnulacion, estadoSin);
     }
-    @Bean CorreoContingenciaJob correoContingencia(MarcaCorreoEnviado marcas, HistorialFacturaOracle historial,
-                                                    NotificacionCorreoFactura correo) {
-        return new CorreoContingenciaJob(marcas, historial, correo);
+    @Bean CorreoPendienteJob correoPendiente(MarcaCorreoEnviado marcas, HistorialFacturaOracle historial,
+            NotificacionCorreoFactura correo, Clock clock,
+            @Value("${facturacion.correo.worker.desde:}") String desde,
+            @Value("${facturacion.correo.worker.dias:2}") int dias,
+            @Value("${facturacion.correo.lote.habilitado:false}") boolean incluirLote,
+            @Value("${facturacion.correo.worker.cantidad:50}") int cantidad) {
+        return new CorreoPendienteJob(marcas, historial, correo, clock, desde, dias, incluirLote, cantidad);
+    }
+    @Bean ContingenciaPaqueteJob contingenciaPaquete(ObjectProvider<ContingenciaPaqueteOracle> paquetes,
+            ProveedorFacturacion proveedor, AltaFacturaWeb altaOracle, AltaFacturaTerceros altaTerceros,
+            @Value("${facturacion.paquete.cantidad:20}") int cantidad) {
+        return new ContingenciaPaqueteJob(paquetes.getIfAvailable(), proveedor, altaOracle, altaTerceros, cantidad);
+    }
+    @Bean LoteMasivoJob loteMasivo(ObjectProvider<LoteMasivoOracle> lotes,
+            ProveedorFacturacion proveedor, AltaFacturaWeb altaOracle, AltaFacturaTerceros altaTerceros,
+            @Value("${facturacion.lote.cantidad:50}") int cantidad) {
+        return new LoteMasivoJob(lotes.getIfAvailable(), proveedor, altaOracle, altaTerceros, cantidad);
     }
     @Bean EmitirFactura emitirFactura(List<ReglaFactura> reglas, FacturaStore store,
             ProveedorFacturacion proveedor, Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
-            AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo, NotificacionCorreoFactura correo,
-            MarcaCorreoEnviado marcaCorreo) {
-        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, altaTerceros, mapeo, correo,
-                marcaCorreo);
+            AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo) {
+        return new EmitirFactura(reglas, store, proveedor, emisor, clock, altaOracle, altaTerceros, mapeo);
     }
 }

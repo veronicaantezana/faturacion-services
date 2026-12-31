@@ -16,8 +16,9 @@ import javax.sql.DataSource;
 /** Llama a GANADERO.SPR_REGISTRAR_FACTURA_WEB y confirma la transaccion antes de FEEL. */
 public final class AltaFacturaOracle implements AltaFacturaWeb {
     private static final String LLAMADA = "{ call GANADERO.SPR_REGISTRAR_FACTURA_WEB("
-            + "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) }";
+            + "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) }";
     private static final String ACTUALIZAR = "{ call GANADERO.SPR_ACTUALIZAR_RESPUESTA_FEEL(?,?,?,?,?,?,?,?) }";
+    private static final String GUARDAR_JSON = "{ call GANADERO.SPR_GUARDAR_JSON_PAQUETE_WEB(?,?,?,?,?) }";
     private final DataSource oracle;
     private final ObjectMapper json;
     private final String codigoSistemaOrigen;
@@ -39,14 +40,14 @@ public final class AltaFacturaOracle implements AltaFacturaWeb {
             try (CallableStatement llamada = conexion.prepareCall(LLAMADA)) {
                 cargar(llamada, factura);
                 llamada.execute();
-                String codigo = llamada.getString(33);
-                String descripcion = llamada.getString(34);
+                String codigo = llamada.getString(40);
+                String descripcion = llamada.getString(41);
                 if (!"COD000".equals(codigo)) {
                     conexion.rollback();
                     throw new Rechazo(codigo + (descripcion == null || descripcion.isBlank() ? "" : " " + descripcion));
                 }
-                long complemento = llamada.getLong(31);
-                long solicitud = llamada.getLong(32);
+                long complemento = llamada.getLong(38);
+                long solicitud = llamada.getLong(39);
                 conexion.commit();
                 return new Resultado(complemento, solicitud);
             } catch (Rechazo ex) {
@@ -60,6 +61,10 @@ public final class AltaFacturaOracle implements AltaFacturaWeb {
         } catch (Exception ex) {
             throw new IllegalStateException("No se pudo registrar la factura en Oracle", ex);
         }
+    }
+
+    public void guardarJsonPaquete(Resultado alta, String jsonEnvio) {
+        guardarJson("CI", alta.nroSolicitud(), jsonEnvio);
     }
 
     public void guardarRespuestaFeel(Resultado alta, ResultadoEmision emision) {
@@ -133,10 +138,67 @@ public final class AltaFacturaOracle implements AltaFacturaWeb {
         texto(llamada, 28, origenParaColumna(factura.emisor().codigoSistema()));
         llamada.setInt(29, codigoCanal);
         texto(llamada, 30, factura.usuario());
-        llamada.registerOutParameter(31, Types.NUMERIC);
-        llamada.registerOutParameter(32, Types.NUMERIC);
-        llamada.registerOutParameter(33, Types.VARCHAR);
-        llamada.registerOutParameter(34, Types.VARCHAR);
+        boolean paquete = factura.feel() != null && factura.feel().envioPaquete();
+        boolean lote = factura.feel() != null && factura.feel().esLote();
+        texto(llamada, 31, paquete ? "C" : lote ? "M" : "P");
+        llamada.setInt(32, paquete ? 1 : 0);
+        llamada.setLong(33, paquete ? evento(factura) : 0);
+        if (paquete) texto(llamada, 34, fecha(factura));
+        else llamada.setNull(34, Types.VARCHAR);
+        llamada.setInt(35, lote ? 1 : 0);
+        llamada.setLong(36, lote ? nroLote(factura) : 0);
+        llamada.setInt(37, lote && factura.feel().ultFacturaLote() ? 1 : 0);
+        llamada.registerOutParameter(38, Types.NUMERIC);
+        llamada.registerOutParameter(39, Types.NUMERIC);
+        llamada.registerOutParameter(40, Types.VARCHAR);
+        llamada.registerOutParameter(41, Types.VARCHAR);
+        llamada.setBigDecimal(42, factura.descuentoAdicional() == null ? BigDecimal.ZERO : factura.descuentoAdicional());
+    }
+
+    private static long nroLote(Factura factura) {
+        String id = factura.feel() == null ? null : factura.feel().idLoteErp();
+        if (id != null && id.trim().chars().allMatch(Character::isDigit)) return Long.parseLong(id.trim());
+        return 0;
+    }
+
+    private void guardarJson(String origen, long nroSolicitud, String jsonEnvio) {
+        try (Connection conexion = oracle.getConnection()) {
+            conexion.setAutoCommit(false);
+            try (CallableStatement llamada = conexion.prepareCall(GUARDAR_JSON)) {
+                llamada.setString(1, origen);
+                llamada.setLong(2, nroSolicitud);
+                if (jsonEnvio == null || jsonEnvio.isBlank()) llamada.setNull(3, Types.CLOB);
+                else llamada.setString(3, jsonEnvio);
+                llamada.registerOutParameter(4, Types.VARCHAR);
+                llamada.registerOutParameter(5, Types.VARCHAR);
+                llamada.execute();
+                String codigo = llamada.getString(4);
+                String descripcion = llamada.getString(5);
+                if (!"COD000".equals(codigo)) {
+                    conexion.rollback();
+                    throw new IllegalStateException(codigo + (descripcion == null || descripcion.isBlank() ? "" : " " + descripcion));
+                }
+                conexion.commit();
+            } catch (RuntimeException ex) {
+                conexion.rollback();
+                throw ex;
+            }
+        } catch (RuntimeException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("No se pudo guardar el JSON del paquete. Compile GANADERO.SPR_GUARDAR_JSON_PAQUETE_WEB.", ex);
+        }
+    }
+
+    private static long evento(Factura factura) {
+        String evento = factura.feel() == null ? null : factura.feel().eventoId();
+        if (evento == null || !evento.trim().matches("[0-9]+"))
+            throw new IllegalArgumentException("Falta el codigo del evento significativo");
+        return Long.parseLong(evento.trim());
+    }
+
+    private static String fecha(Factura factura) {
+        return factura.fecha().toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
     /** Mismo origen que el core: F_SIST_ORIGEN.COD_SIST_ORIGEN, que entra en VARCHAR2(20). */

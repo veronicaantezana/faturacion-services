@@ -19,10 +19,11 @@ public record FeelMetadata(
         BigDecimal montoTotalArrendamientoFinanciero,
         DatosNotaCredito notaCreditoDebito,
         String nombreEstudiante,
-        String periodoFacturado) {
+        String periodoFacturado,
+        boolean envioPaquete) {
 
   public static FeelMetadata compraVenta() {
-    return new FeelMetadata(1, null, false, "0", false, null, null, null, null, null, null, null, null, null, null, null);
+    return new FeelMetadata(1, null, false, "0", false, null, null, null, null, null, null, null, null, null, null, null, false);
   }
 
   public static FeelMetadata notaMonedaExtranjera(
@@ -50,30 +51,31 @@ public record FeelMetadata(
             null,
             null,
             null,
-            null);
+            null,
+            false);
   }
 
   public static FeelMetadata entidadFinanciera(BigDecimal montoTotalArrendamientoFinanciero) {
     return new FeelMetadata(1, null, false, "0", false, null, null, null, null, null, null, null,
-            montoTotalArrendamientoFinanciero, null, null, null);
+            montoTotalArrendamientoFinanciero, null, null, null, false);
   }
 
   /** Sector 11. El 11 viaja en codigoDocumentoSector. El tipo de factura del sobre sigue en 1. */
   public static FeelMetadata sectorEducativo(String nombreEstudiante, String periodoFacturado) {
     return new FeelMetadata(1, null, false, "0", false, null, null, null, null, null, null, null, null, null,
-            nombreEstudiante, periodoFacturado);
+            nombreEstudiante, periodoFacturado, false);
   }
 
   /** El 3 es el tipo de factura documento de ajuste. El 24 viaja en codigoDocumentoSector. */
   public static FeelMetadata notaCreditoDebito(DatosNotaCredito nota) {
-    return new FeelMetadata(3, null, false, "0", false, null, null, null, null, null, null, null, null, nota, null, null);
+    return new FeelMetadata(3, null, false, "0", false, null, null, null, null, null, null, null, null, nota, null, null, false);
   }
 
   public FeelMetadata conEvento(String evento) {
     return new FeelMetadata(codigoTipoFactura, idDocFiscalErp, esLote, idLoteErp, ultFacturaLote, evento,
             numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
             codigoMonedaCatalogo, codigoMetodoPagoErp, montoTotalArrendamientoFinanciero, notaCreditoDebito,
-            nombreEstudiante, periodoFacturado);
+            nombreEstudiante, periodoFacturado, envioPaquete);
   }
 
   public FeelMetadata conLote(boolean lote, String idLote, boolean ultima) {
@@ -81,21 +83,38 @@ public record FeelMetadata(
     return new FeelMetadata(codigoTipoFactura, idDocFiscalErp, lote, lote ? id : "0", lote && ultima, eventoId,
             numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
             codigoMonedaCatalogo, codigoMetodoPagoErp, montoTotalArrendamientoFinanciero, notaCreditoDebito,
-            nombreEstudiante, periodoFacturado);
+            nombreEstudiante, periodoFacturado, envioPaquete);
   }
 
   public FeelMetadata conIdDocFiscalErp(String id) {
     return new FeelMetadata(codigoTipoFactura, id, esLote, idLoteErp, ultFacturaLote, eventoId,
             numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
             codigoMonedaCatalogo, codigoMetodoPagoErp, montoTotalArrendamientoFinanciero, notaCreditoDebito,
-            nombreEstudiante, periodoFacturado);
+            nombreEstudiante, periodoFacturado, envioPaquete);
   }
 
   public FeelMetadata conCodigosErp(String moneda, String metodoPago) {
     return new FeelMetadata(codigoTipoFactura, idDocFiscalErp, esLote, idLoteErp, ultFacturaLote, eventoId,
             numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
             moneda, metodoPago, montoTotalArrendamientoFinanciero, notaCreditoDebito,
-            nombreEstudiante, periodoFacturado);
+            nombreEstudiante, periodoFacturado, envioPaquete);
+  }
+
+  public FeelMetadata conPaquete(boolean paquete) {
+    return new FeelMetadata(codigoTipoFactura, idDocFiscalErp, esLote, idLoteErp, ultFacturaLote, eventoId,
+            numeroFacturaCabecera, ingresoDiferenciaCambio, codigoTipoOperacion, tipoCambioOficial,
+            codigoMonedaCatalogo, codigoMetodoPagoErp, montoTotalArrendamientoFinanciero, notaCreditoDebito,
+            nombreEstudiante, periodoFacturado, paquete);
+  }
+
+  /** Conserva evento, lote y paquete cuando el sector arma de nuevo los metadatos. */
+  public FeelMetadata conEnvioDe(FeelMetadata origen) {
+    if (origen == null) return this;
+    FeelMetadata feel = this;
+    if (origen.esLote()) feel = feel.conLote(true, origen.idLoteErp(), origen.ultFacturaLote());
+    if (origen.eventoId() != null && !origen.eventoId().isBlank()) feel = feel.conEvento(origen.eventoId());
+    if (origen.envioPaquete()) feel = feel.conPaquete(true);
+    return feel;
   }
 
   public int codigoTipoFactura(int porDefecto) {

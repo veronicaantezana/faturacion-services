@@ -40,9 +40,7 @@ public final class NotaCreditoDebito implements ReglaFactura {
                 nota.fechaEmisionFactura(), LineasFactura.dinero(nota.montoTotalOriginal()), descuento, devuelto, efectivo);
         var venta = new Factura.DatosVenta(0, BigDecimal.ONE.setScale(2), devuelto, BigDecimal.ZERO.setScale(2),
                 null, s.codigoExcepcion(), null, vacio(s.correo()) ? null : s.correo().trim());
-        FeelMetadata feel = FeelMetadata.notaCreditoDebito(datos);
-        if (s.feel() != null && s.feel().esLote())
-            feel = feel.conLote(true, s.feel().idLoteErp(), s.feel().ultFacturaLote());
+        FeelMetadata feel = FeelMetadata.notaCreditoDebito(datos).conEnvioDe(s.feel());
         return new Factura(id, numero, tipo(), fecha, emisor, s.cliente(), 0, s.usuario(),
                 lineas, BigDecimal.ZERO.setScale(2), devuelto, devuelto, venta, 24, feel);
     }

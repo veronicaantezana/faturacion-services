@@ -34,10 +34,19 @@ CREATE OR REPLACE PROCEDURE GANADERO.SPR_REGISTRAR_FACTURA_WEB (
     pInCodSistemaOrigen           IN VARCHAR2 DEFAULT 'FACTWEB',
     pInCodCanal                   IN NUMBER   DEFAULT 0,
     pInUsuario                    IN VARCHAR2 DEFAULT 'admin',
+    pInEstadoEnvio                IN VARCHAR2,
+    pInContingencia               IN NUMBER,
+    pInCodEvento                  IN NUMBER,
+    pInFechaEmision               IN VARCHAR2,
+    pInEsLote                     IN NUMBER,
+    pInNroLote                    IN NUMBER,
+    pInUltFacturaLote             IN NUMBER,
     pOutIdComplemento             OUT NUMBER,
     pOutNroSolicitud              OUT NUMBER,
     pOutCodError                  OUT VARCHAR2,
-    pOutDesError                  OUT VARCHAR2
+    pOutDesError                  OUT VARCHAR2,
+    -- Descuento adicional global. Va al final para que la llamada anterior siga funcionando.
+    pInMontoDescuento             IN NUMBER   DEFAULT 0
 ) AS
     lExcError              EXCEPTION;
     lIntCantidadDetalle    NUMBER(5);
@@ -46,19 +55,57 @@ CREATE OR REPLACE PROCEDURE GANADERO.SPR_REGISTRAR_FACTURA_WEB (
     lStrCodError           VARCHAR2(20);
     lStrMensaje            VARCHAR2(500);
     lDatFechaProceso       DATE;
+    lStrEstadoEnvio        VARCHAR2(1);
+    lIntContingencia       NUMBER(1);
+    lIntCodEvento          NUMBER(16);
+    lDatFechaEmision       DATE;
+    lIntEsLote             NUMBER(1);
+    lIntNroLote            NUMBER(16);
+    lIntUltFacturaLote     NUMBER(1);
 BEGIN
     /*========================================================================================
         Autor      : Ruth Veronica Antezana Espinoza
         Fecha      : 10/11/2026
         Descripcion: Alta de factura recibida desde Angular, sin asiento del core.
                      Inserta CI_FACTURA_COMPLEMENTO, CI_FACTURA_LINEA_COMPLEMENTO
-                     y FAC_SOLICITUDES_ENVIO en estado P.
+                     y FAC_SOLICITUDES_ENVIO. El envio individual nace en P.
+                     El envio por paquete de contingencia nace en C.
+                     El envio por lote masivo nace en M.
         Referencia : Proyecto de Facturacion Electronica
         ========================================================================================
     */
     lStrCodError     := 'COD000';
     lStrMensaje      := NULL;
     lDatFechaProceso := TRUNC(SYSDATE);
+    lStrEstadoEnvio  := NVL(TRIM(pInEstadoEnvio), 'P');
+    lIntContingencia := NVL(pInContingencia, 0);
+    lIntCodEvento    := NVL(pInCodEvento, 0);
+    lDatFechaEmision := NULL;
+    IF pInFechaEmision IS NOT NULL AND TRIM(pInFechaEmision) IS NOT NULL THEN
+        lDatFechaEmision := TO_DATE(SUBSTR(TRIM(pInFechaEmision), 1, 19), 'YYYY-MM-DD HH24:MI:SS');
+    END IF;
+
+    lIntEsLote         := NVL(pInEsLote, 0);
+    lIntNroLote        := NVL(pInNroLote, 0);
+    lIntUltFacturaLote := NVL(pInUltFacturaLote, 0);
+
+    IF lStrEstadoEnvio NOT IN ('P', 'C', 'M') THEN
+        lStrCodError := 'WEB006';
+        lStrMensaje  := 'El estado de envio solo puede ser P, C o M';
+        RAISE lExcError;
+    END IF;
+
+    IF lStrEstadoEnvio = 'C' AND (lIntContingencia <> 1 OR lIntCodEvento <= 0 OR lDatFechaEmision IS NULL) THEN
+        lStrCodError := 'WEB007';
+        lStrMensaje  := 'El envio por paquete exige contingencia, evento y fecha';
+        RAISE lExcError;
+    END IF;
+
+    IF lStrEstadoEnvio = 'M' AND (lIntEsLote <> 1 OR lIntContingencia = 1) THEN
+        lStrCodError := 'WEB008';
+        lStrMensaje  := 'El envio por lote exige ES_LOTE y no admite contingencia';
+        RAISE lExcError;
+    END IF;
 
     IF pInNitEmisor IS NULL
        OR pInRazonSocialEmisor IS NULL
@@ -125,16 +172,16 @@ BEGIN
            lIntIdComplemento, lIntIdComplemento, 0, lDatFechaProceso,
            0, 0, 0, 0,
            NULL, NVL(pInCodPuntoVenta, 0), pInCodMetodoPago, NVL(pInNumeroTarjeta, 0),
-           0, NVL(pInTipoCambio, 1), NVL(pInTipoCambioOficial, 1), NVL(pInIngresoDiferenciaCambio, 0),
+           NVL(pInMontoDescuento, 0), NVL(pInTipoCambio, 1), NVL(pInTipoCambioOficial, 1), NVL(pInIngresoDiferenciaCambio, 0),
            0, pInNitEmisor, NULL, NULL, pInCodDocumentoSector, pInCodCliente,
            NVL(pInCodTipoOperacion, 0), NULL, 0, 0,
-           0, pInCodSistemaOrigen, pInCodTipoFactura, NULL,
+           0, pInCodSistemaOrigen, pInCodTipoFactura, lDatFechaEmision,
            NULL, 0, 0, TO_CHAR(SYSDATE, 'YYYYMMDDHH24MISS') || '000',
-           'P', 'P', NULL,
+           lStrEstadoEnvio, 'P', NULL,
            0, NVL(pInMontoTotalSujetoIva, pInMontoTotal), NVL(pInCodCanal, 0),
            NVL(pInSucursalSin, 0), pInMunicipioSin, NULL, pInRazonSocialEmisor,
-           NULL, pInEmail, pInCelular, 0, 0, pInCafc,
-           0, 0, 0, NVL(pInCodMonedaSin, 1), pInMontoTotal, NVL(pInMontoTotalMoneda, pInMontoTotal),
+           NULL, pInEmail, pInCelular, lIntContingencia, lIntCodEvento, pInCafc,
+           lIntEsLote, lIntNroLote, lIntUltFacturaLote, NVL(pInCodMonedaSin, 1), pInMontoTotal, NVL(pInMontoTotalMoneda, pInMontoTotal),
            0, pInRazonSocialCliente, pInCodTipoDocumentoIdentidad,
            pInNumeroDocumento, pInComplemento, NVL(pInCodMonedaSin, 1), 0, 'N',
            0, NULL, pInUsuario, TRUNC(SYSDATE), TO_CHAR(SYSDATE, 'HH24:MI:SS'),
@@ -182,7 +229,7 @@ BEGIN
            TZ_LOCK, COD_SOLICITUDES_CONFIRMACION, COD_CI_FACTURA_COMPLEMENTO,
            JSON_DATO_ENVIO, JSON_DATO_RESPUESTA
     ) VALUES (
-           lIntNroSolicitud, NULL, 'P', TRUNC(SYSDATE), TO_CHAR(SYSDATE, 'HH24:MI:SS'),
+           lIntNroSolicitud, NULL, lStrEstadoEnvio, TRUNC(SYSDATE), TO_CHAR(SYSDATE, 'HH24:MI:SS'),
            0, 0, lIntIdComplemento,
            NULL, NULL
     );

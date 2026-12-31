@@ -3,6 +3,7 @@ package com.bga.facturacion_services.facturacion.infrastructure.rest;
 import com.bga.facturacion_services.facturacion.application.MarcaCorreoEnviado;
 import com.bga.facturacion_services.facturacion.application.RegistroFactura;
 import com.bga.facturacion_services.facturacion.application.NotificacionCorreoFactura;
+import com.bga.facturacion_services.facturacion.infrastructure.log.RegistroLog;
 import com.bga.facturacion_services.facturacion.infrastructure.pdf.FacturaPdf;
 import com.bga.facturacion_services.facturacion.infrastructure.persistence.AnulacionFacturaOracle;
 import com.bga.facturacion_services.facturacion.infrastructure.persistence.HistorialFacturaOracle;
@@ -44,28 +45,33 @@ public class HistorialFacturaController {
 
     @PostMapping("/{identificador}/anular")
     public AnulacionWebResponse anular(@PathVariable long identificador, @Valid @RequestBody AnularFacturaWebRequest solicitud) {
-        AnulacionWebResponse respuesta = anulacion.anular(identificador, solicitud.codigoMotivo(), solicitud.origen());
-        try {
-            if (correo.facturaAnulada(historial.obtenerParaPdf(identificador)))
-                marcaCorreo.marcar(identificador, solicitud.origen());
-        } catch (RuntimeException ex) {
-            log.warn("La factura {} quedo anulada, pero no se publico el correo: {}", identificador, ex.getMessage());
-        }
-        return respuesta;
+        return RegistroLog.operacion(log, "anulacion factura " + origen(solicitud.origen()) + identificador
+                + " motivo " + solicitud.codigoMotivo(), () -> {
+            AnulacionWebResponse respuesta = anulacion.anular(identificador, solicitud.codigoMotivo(), solicitud.origen());
+            try {
+                if (correo.facturaAnulada(historial.obtenerParaPdf(identificador)))
+                    marcaCorreo.marcar(identificador, solicitud.origen());
+            } catch (RuntimeException ex) {
+                log.warn("La factura {} quedo anulada, pero no se publico el correo", identificador, ex);
+            }
+            return respuesta;
+        }, r -> new RegistroLog.Resultado(true, "Estado " + RegistroLog.codigoSeguro(r.estado())));
     }
 
     @PostMapping("/{identificador}/revertir-anulacion")
     public AnulacionWebResponse revertir(@PathVariable long identificador,
                                          @RequestBody(required = false) RevertirAnulacionWebRequest solicitud) {
         String origen = solicitud == null ? "CI" : solicitud.origen();
-        AnulacionWebResponse respuesta = anulacion.revertir(identificador, origen);
-        try {
-            if (correo.facturaRevertida(historial.obtenerParaPdf(identificador)))
-                marcaCorreo.marcar(identificador, origen);
-        } catch (RuntimeException ex) {
-            log.warn("La factura {} quedo revertida, pero no se publico el correo: {}", identificador, ex.getMessage());
-        }
-        return respuesta;
+        return RegistroLog.operacion(log, "reversion factura " + origen(origen) + identificador, () -> {
+            AnulacionWebResponse respuesta = anulacion.revertir(identificador, origen);
+            try {
+                if (correo.facturaRevertida(historial.obtenerParaPdf(identificador)))
+                    marcaCorreo.marcar(identificador, origen);
+            } catch (RuntimeException ex) {
+                log.warn("La factura {} quedo revertida, pero no se publico el correo", identificador, ex);
+            }
+            return respuesta;
+        }, r -> new RegistroLog.Resultado(true, "Estado " + RegistroLog.codigoSeguro(r.estado())));
     }
 
     @PostMapping("/{identificador}/verificar-estado")
@@ -84,13 +90,45 @@ public class HistorialFacturaController {
 
     @PostMapping("/{identificador}/correo")
     public CorreoWebResponse enviarCorreo(@PathVariable long identificador) {
-        correo.reenviar(historial.obtenerParaPdf(identificador));
+        return RegistroLog.operacion(log, "reenvio de correo factura " + identificador, () -> {
+            var guardada = historial.obtenerGuardada(identificador);
+            // Reservar antes evita que el worker publique el mismo correo al mismo tiempo.
+            boolean reservado = reservar(identificador, guardada.origen());
+            try {
+                correo.reenviar(guardada.registro());
+            } catch (RuntimeException ex) {
+                if (reservado) {
+                    try { marcaCorreo.liberar(identificador, guardada.origen()); }
+                    catch (RuntimeException fallo) {
+                        log.warn("No se pudo liberar la reserva del correo de la factura {}", identificador, fallo);
+                    }
+                }
+                throw ex;
+            }
+            if (!reservado) {
+                try {
+                    marcaCorreo.marcar(identificador, guardada.origen());
+                } catch (RuntimeException ex) {
+                    log.warn("El correo de la factura {} se publico, pero no se marco en el libro", identificador, ex);
+                }
+            }
+            return new CorreoWebResponse("Correo publicado para el cliente.");
+        }, r -> new RegistroLog.Resultado(true, "Estado PUBLICADO"));
+    }
+
+    private boolean reservar(long identificador, String origen) {
         try {
-            marcaCorreo.marcar(identificador, null);
+            return marcaCorreo.reservar(identificador, origen);
         } catch (RuntimeException ex) {
-            log.warn("El correo de la factura {} se publico, pero no se marco en el libro: {}", identificador, ex.getMessage());
+            log.warn("No se pudo reservar el correo de la factura {}", identificador, ex);
+            return false;
         }
-        return new CorreoWebResponse("Correo publicado para el cliente.");
+    }
+
+    /** El origen llega del cliente; solo se registran los valores conocidos. */
+    private static String origen(String valor) {
+        String limpio = valor == null ? "" : valor.trim().toUpperCase();
+        return "CI".equals(limpio) || "DFT".equals(limpio) ? limpio + " " : "";
     }
 
     @GetMapping("/original")
@@ -123,8 +161,10 @@ public class HistorialFacturaController {
     public List<FacturaWebResponse> listar(
             @RequestParam(value = "nit", required = false) String nit,
             @RequestParam(value = "antesDe", required = false) Long antesDe,
-            @RequestParam(value = "antesDeTerceros", required = false) Long antesDeTerceros) {
-        return historial.listar("web", nit, antesDe, antesDeTerceros).stream()
+            @RequestParam(value = "antesDeTerceros", required = false) Long antesDeTerceros,
+            @RequestParam(value = "fechaDesde", required = false) String fechaDesde,
+            @RequestParam(value = "fechaHasta", required = false) String fechaHasta) {
+        return historial.listar("web", nit, antesDe, antesDeTerceros, fecha(fechaDesde), fecha(fechaHasta)).stream()
                 .map(this::alinearReversion)
                 .toList();
     }
@@ -136,9 +176,17 @@ public class HistorialFacturaController {
         try {
             anulacion.alinearReversionConfirmada(fila.identificador(), fila.origen());
         } catch (RuntimeException ex) {
-            log.warn("La factura {} quedo en 907 y sigue en A: {}", fila.identificador(), ex.getMessage());
+            log.warn("La factura {} quedo en 907 y sigue en A", fila.identificador(), ex);
             return fila;
         }
         return fila.conEstadoFactura("P");
+    }
+
+    private static String fecha(String valor) {
+        if (valor == null || valor.isBlank()) return null;
+        String texto = valor.trim();
+        if (!texto.matches("\\d{4}-\\d{2}-\\d{2}"))
+            throw new IllegalArgumentException("La fecha del historial debe tener el formato AAAA-MM-DD");
+        return texto;
     }
 }

@@ -88,6 +88,43 @@ class ContingenciaFeelTest {
                         BigDecimal.ONE, BigDecimal.TEN, null, null, null)),
                 null, lote, lote ? "LOTE-100" : null, lote, null, null, null, null, null,
                 null, null, null, null, null, null, null, 1L, "123", "EMPRESA", "La Paz", "Dir", null,
-                contingencia, evento, fecha);
+                contingencia, evento, fecha, false);
+    }
+
+    @Test
+    void elPedidoDeLoteConservaElIdentificadorYElCierre() {
+        var solicitud = pedido(false, null, null, true).toDomain();
+        assertThat(solicitud.feel().esLote()).isTrue();
+        assertThat(solicitud.feel().idLoteErp()).isEqualTo("LOTE-100");
+        assertThat(solicitud.feel().ultFacturaLote()).isTrue();
+        assertThat(solicitud.envioPaquete()).isFalse();
+    }
+
+    @Test
+    void envioPorPaqueteSinContingenciaSeRechaza() {
+        assertThatThrownBy(() -> pedido(false, null, null, false, true).toDomain())
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessage("El envio por paquete solo aplica a un evento significativo");
+    }
+
+    @Test
+    void elPedidoDePaqueteConservaElEventoYLaMarca() {
+        var solicitud = pedido(true, "38726", "2026-11-05T12:00", false, true).toDomain();
+        assertThat(solicitud.envioPaquete()).isTrue();
+        assertThat(solicitud.feel().envioPaquete()).isTrue();
+        assertThat(solicitud.feel().eventoId()).isEqualTo("38726");
+    }
+
+    private EmitirCompraVentaRequest pedido(boolean contingencia, String evento, String fecha, boolean lote,
+                                            boolean paquete) {
+        return new EmitirCompraVentaRequest(
+                0, 0, 1, "123", null, "Cliente", null, 1, null, 1, BigDecimal.ONE,
+                null, null, null, null, "web", 1,
+                List.of(new EmitirCompraVentaRequest.ItemCompraVenta(
+                        "P1", "Producto", "620000", 99100L, 58, null,
+                        BigDecimal.ONE, BigDecimal.TEN, null, null, null)),
+                null, lote, lote ? "LOTE-100" : null, lote, null, null, null, null, null,
+                null, null, null, null, null, null, null, 1L, "123", "EMPRESA", "La Paz", "Dir", null,
+                contingencia, evento, fecha, paquete);
     }
 }

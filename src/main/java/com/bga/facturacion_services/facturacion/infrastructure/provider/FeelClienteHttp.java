@@ -21,6 +21,16 @@ public final class FeelClienteHttp {
     }
 
     public FeelRespuesta enviar(Object documento) {
+        return enviarCuerpo(documento);
+    }
+
+    public FeelRespuesta enviarJson(String json) {
+        if (json == null || json.isBlank())
+            throw new IllegalArgumentException("Falta el JSON de envio a FEEL");
+        return enviarCuerpo(json);
+    }
+
+    private FeelRespuesta enviarCuerpo(Object documento) {
         if (baseUrl.isEmpty())
             throw new IllegalArgumentException("Falta configurar feel.base-url con la URL de FEEL");
         String url = (baseUrl.endsWith("/") ? baseUrl.substring(0, baseUrl.length() - 1) : baseUrl)

@@ -26,7 +26,7 @@ import org.springframework.stereotype.Repository;
 @Repository
 public class HistorialFacturaOracle {
     private static final int CURSOR = -10;
-    private static final String LISTAR = "{ call GANADERO.SPR_LISTAR_FACTURAS_WEB(?,?,?,?,?,?,?) }";
+    private static final String LISTAR = "{ call GANADERO.SPR_LISTAR_FACTURAS_WEB(?,?,?,?,?,?,?,?,?) }";
     private static final String OBTENER = "{ call GANADERO.SPR_OBTENER_ENVIO_WEB(?,?,?,?,?) }";
     private static final String FACTURA = "{ call GANADERO.SPR_OBTENER_FACTURA_WEB(?,?,?,?,?) }";
     private static final String BUSCAR_ORIGINAL = "{ call GANADERO.SPR_BUSCAR_FACTURA_ORIGINAL_WEB(?,?,?,?,?) }";
@@ -37,7 +37,8 @@ public class HistorialFacturaOracle {
         this.oracle = oracle;
     }
 
-    public List<FacturaWebResponse> listar(String usuario, String nitEmisor, Long antesDe, Long antesDeTerceros) {
+    public List<FacturaWebResponse> listar(String usuario, String nitEmisor, Long antesDe, Long antesDeTerceros,
+                                          String fechaDesde, String fechaHasta) {
         try (Connection con = oracle.getConnection();
              CallableStatement llamada = con.prepareCall(LISTAR)) {
             llamada.setString(1, usuario);
@@ -47,16 +48,20 @@ public class HistorialFacturaOracle {
             else llamada.setLong(3, antesDe);
             if (antesDeTerceros == null) llamada.setNull(4, Types.NUMERIC);
             else llamada.setLong(4, antesDeTerceros);
-            llamada.registerOutParameter(5, CURSOR);
-            llamada.registerOutParameter(6, Types.VARCHAR);
-            llamada.registerOutParameter(7, Types.VARCHAR);
+            if (fechaDesde == null || fechaDesde.isBlank()) llamada.setNull(5, Types.VARCHAR);
+            else llamada.setString(5, fechaDesde.trim());
+            if (fechaHasta == null || fechaHasta.isBlank()) llamada.setNull(6, Types.VARCHAR);
+            else llamada.setString(6, fechaHasta.trim());
+            llamada.registerOutParameter(7, CURSOR);
+            llamada.registerOutParameter(8, Types.VARCHAR);
+            llamada.registerOutParameter(9, Types.VARCHAR);
             llamada.execute();
-            String codigo = llamada.getString(6);
+            String codigo = llamada.getString(8);
             if (!"COD000".equals(codigo)) {
-                String detalle = llamada.getString(7);
+                String detalle = llamada.getString(9);
                 throw new IllegalArgumentException(detalle == null || detalle.isBlank() ? codigo : codigo + " " + detalle);
             }
-            try (ResultSet rs = (ResultSet) llamada.getObject(5)) {
+            try (ResultSet rs = (ResultSet) llamada.getObject(7)) {
                 var filas = new ArrayList<FacturaWebResponse>();
                 while (rs.next()) filas.add(mapear(rs));
                 return filas;
@@ -88,7 +93,7 @@ public class HistorialFacturaOracle {
             long identificador = llamada.getLong(3);
             if (llamada.wasNull() || identificador <= 0)
                 throw new IllegalArgumentException("No hay una factura de este canal con ese numero y ese CUF");
-            return obtenerParaPdf(identificador);
+            return leer(identificador, false).registro();
         } catch (IllegalArgumentException ex) {
             throw ex;
         } catch (SQLException ex) {
@@ -125,7 +130,18 @@ public class HistorialFacturaOracle {
                 .leer(idDocFiscalFeel, null);
     }
 
+    /** Factura leida del libro y la tabla de la que salio: CI o DFT. */
+    public record Guardada(RegistroFactura registro, String origen) {}
+
     public RegistroFactura obtenerParaPdf(long identificador) {
+        return obtenerGuardada(identificador).registro();
+    }
+
+    public Guardada obtenerGuardada(long identificador) {
+        return leer(identificador, true);
+    }
+
+    private Guardada leer(long identificador, boolean completar) {
         try (Connection con = oracle.getConnection();
              CallableStatement llamada = con.prepareCall(FACTURA)) {
             llamada.setLong(1, identificador);
@@ -140,23 +156,27 @@ public class HistorialFacturaOracle {
                 throw new IllegalArgumentException(detalle == null || detalle.isBlank() ? codigo : codigo + " " + detalle);
             }
             RegistroFactura armado;
+            String origen;
             try (ResultSet cabecera = (ResultSet) llamada.getObject(2);
                  ResultSet detalle = (ResultSet) llamada.getObject(3)) {
                 if (!cabecera.next())
                     throw new IllegalArgumentException("No esta la factura web para el PDF");
                 var lineas = new ArrayList<Factura.Linea>();
                 while (detalle.next()) lineas.add(linea(detalle));
-                armado = registro(cabecera, lineas);
+                boolean ampliado = tieneColumna(cabecera, "JSON_RESPUESTA");
+                origen = ampliado ? texto(cabecera, "ORIGEN")
+                        : cabecera.getInt("COD_DOCUMENTO_SECTOR") == 11 ? "DFT" : "CI";
+                armado = registro(cabecera, lineas, completar, ampliado);
             }
             if ("ANULADA".equals(armado.emision().mensaje())
                     && "907".equals(estadoSin(con, armado.emision().referencia()))
-                    && quitarAnulacion(con, identificador, armado.factura().codigoDocumentoSector() == 11)) {
+                    && quitarAnulacion(con, identificador, "DFT".equals(origen))) {
                 ResultadoEmision emision = armado.emision();
                 armado = new RegistroFactura(armado.factura(), new ResultadoEmision(
                         emision.estado(), emision.proveedor(), emision.simulado(), emision.referencia(), null,
                         emision.formato(), emision.solicitud(), emision.cuf(), emision.cufd(), emision.respuestaJson()));
             }
-            return armado;
+            return new Guardada(armado, origen);
         } catch (IllegalArgumentException ex) {
             throw ex;
         } catch (SQLException ex) {
@@ -165,7 +185,16 @@ public class HistorialFacturaOracle {
         }
     }
 
-    private static RegistroFactura registro(ResultSet rs, List<Factura.Linea> lineas) throws SQLException {
+    /** Permite seguir leyendo mientras no se compile la version ampliada del procedimiento. */
+    private static boolean tieneColumna(ResultSet rs, String columna) throws SQLException {
+        var meta = rs.getMetaData();
+        for (int i = 1; i <= meta.getColumnCount(); i++)
+            if (columna.equalsIgnoreCase(meta.getColumnLabel(i))) return true;
+        return false;
+    }
+
+    static RegistroFactura registro(ResultSet rs, List<Factura.Linea> lineas, boolean completar, boolean ampliado)
+            throws SQLException {
         long identificador = rs.getLong("IDENTIFICADOR");
         long numeroSin = rs.getLong("NRO_FACTURA_SIN");
         long numero = rs.wasNull() || numeroSin == 0 ? identificador : numeroSin;
@@ -196,21 +225,42 @@ public class HistorialFacturaOracle {
         int punto = rs.getInt("COD_PUNTO_VENTA");
         String cuf = rs.getString("CUF");
         String leyenda = texto(rs, "LEYENDA");
+        String jsonEnvio = texto(rs, "JSON_ENVIO");
+        String direccion = texto(rs, "DIRECCION_SUCURSAL_SIN");
+        String telefono = texto(rs, "CELULAR");
+        OffsetDateTime fecha = momento(rs.getDate("FECHA_CREACION"), rs.getString("HORA_CREACION"));
+        BigDecimal descuento = BigDecimal.ZERO;
+        BigDecimal gift = BigDecimal.ZERO;
+        if (completar) {
+            var guardados = new DatosGuardadosFeel(jsonEnvio, ampliado ? texto(rs, "JSON_RESPUESTA") : null);
+            BigDecimal columna = ampliado ? rs.getBigDecimal("MONTO_DESCUENTO") : null;
+            // Las facturas anteriores a que el alta guardara el descuento tienen 0 en la columna.
+            descuento = columna != null && columna.signum() > 0
+                    ? columna : guardados.monto("descuentoAdicional", columna);
+            gift = guardados.monto("montoGiftCard", BigDecimal.ZERO);
+            fecha = guardados.fechaEmision(fecha);
+            if (telefono.isBlank()) telefono = guardados.dato("telefono");
+            // La columna admite 200 caracteres; el JSON conserva la direccion completa.
+            String completa = guardados.oficial("direccion");
+            if (direccion.isBlank() || (completa.length() > direccion.length() && completa.startsWith(direccion)))
+                direccion = completa;
+            if (leyenda.isBlank()) leyenda = guardados.leyenda();
+            if (numeroSin == 0) numero = guardados.numeroOficial(sector, numero);
+        }
         String jsonLeyenda = leyenda.isBlank()
                 ? null
                 : new com.fasterxml.jackson.databind.ObjectMapper().createObjectNode().put("leyenda", leyenda).toString();
         String idFeel = texto(rs, "ID_DOC_FISCAL_FEEL");
         String marca = "A".equals(texto(rs, "COD_ESTADO_FACTURA")) ? "ANULADA" : null;
         var factura = new Factura(
-                UUID.randomUUID(), numero, "COMPRA_VENTA", momento(rs.getDate("FECHA_CREACION"), rs.getString("HORA_CREACION")),
+                UUID.randomUUID(), numero, "COMPRA_VENTA", fecha,
                 new Factura.Emisor(texto(rs, "NIT_EMISOR"), texto(rs, "RAZON_SOCIAL_EMISOR"), texto(rs, "MUNICIPIO_SIN"),
-                        texto(rs, "DIRECCION_SUCURSAL_SIN"), sucursal, punto, texto(rs, "CELULAR")),
+                        direccion, sucursal, punto, telefono),
                 new Factura.Cliente(tipoDocumento, texto(rs, "NUMERO_DOCUMENTO"), rs.getString("COMPLEMENTO"),
                         texto(rs, "RAZON_SOCIAL_CLIENTE")),
-                pago, texto(rs, "USUARIO"), lineas, BigDecimal.ZERO, total, sujeto,
-                new Factura.DatosVenta(moneda, cambio, montoMoneda, BigDecimal.ZERO, null, null, null, rs.getString("EMAIL")),
+                pago, texto(rs, "USUARIO"), lineas, descuento, total, sujeto,
+                new Factura.DatosVenta(moneda, cambio, montoMoneda, gift, null, null, null, rs.getString("EMAIL")),
                 sector, feel);
-        String jsonEnvio = texto(rs, "JSON_ENVIO");
         var emision = new ResultadoEmision(ResultadoEmision.Estado.ACEPTADA, "feel", false,
                 idFeel.isBlank() ? null : idFeel, marca,
                 "application/pdf", jsonEnvio.isBlank() ? null : jsonEnvio, cuf, null, jsonLeyenda);

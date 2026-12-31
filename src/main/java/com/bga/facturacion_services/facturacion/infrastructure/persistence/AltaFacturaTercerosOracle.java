@@ -16,7 +16,8 @@ import javax.sql.DataSource;
 /** Llama a GANADERO.SPR_REGISTRAR_FACTURA_TERCEROS y confirma antes de FEEL. */
 public final class AltaFacturaTercerosOracle implements AltaFacturaTerceros {
     private static final String LLAMADA = "{ call GANADERO.SPR_REGISTRAR_FACTURA_TERCEROS("
-            + "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) }";
+            + "?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?) }";
+    private static final String GUARDAR_JSON = "{ call GANADERO.SPR_GUARDAR_JSON_PAQUETE_WEB(?,?,?,?,?) }";
     private static final String ACTUALIZAR =
             "{ call GANADERO.PKG_DFT_FACTURACION_TERCEROS.ACTUALIZAR_DATOS_FACTURA_ENVIADO(?,?,?,?) }";
     private final DataSource oracle;
@@ -35,10 +36,10 @@ public final class AltaFacturaTercerosOracle implements AltaFacturaTerceros {
             try (CallableStatement llamada = conexion.prepareCall(LLAMADA)) {
                 cargar(llamada, factura);
                 llamada.execute();
-                long maestro = llamada.getLong(30);
-                long solicitud = llamada.getLong(31);
-                String codigo = llamada.getString(32);
-                String descripcion = llamada.getString(33);
+                long maestro = llamada.getLong(37);
+                long solicitud = llamada.getLong(38);
+                String codigo = llamada.getString(39);
+                String descripcion = llamada.getString(40);
                 if (!"COD000".equals(codigo)) {
                     conexion.rollback();
                     throw new Rechazo(codigo + (descripcion == null || descripcion.isBlank() ? "" : " " + descripcion));
@@ -56,6 +57,35 @@ public final class AltaFacturaTercerosOracle implements AltaFacturaTerceros {
         } catch (Exception ex) {
             throw new IllegalStateException("No se pudo registrar la factura de terceros en Oracle. "
                     + "Compile GANADERO.SPR_REGISTRAR_FACTURA_TERCEROS.", ex);
+        }
+    }
+
+    public void guardarJsonPaquete(Resultado alta, String jsonEnvio) {
+        try (Connection conexion = oracle.getConnection()) {
+            conexion.setAutoCommit(false);
+            try (CallableStatement llamada = conexion.prepareCall(GUARDAR_JSON)) {
+                llamada.setString(1, "DFT");
+                llamada.setLong(2, alta.nroSolicitud());
+                if (jsonEnvio == null || jsonEnvio.isBlank()) llamada.setNull(3, Types.CLOB);
+                else llamada.setString(3, jsonEnvio);
+                llamada.registerOutParameter(4, Types.VARCHAR);
+                llamada.registerOutParameter(5, Types.VARCHAR);
+                llamada.execute();
+                String codigo = llamada.getString(4);
+                String descripcion = llamada.getString(5);
+                if (!"COD000".equals(codigo)) {
+                    conexion.rollback();
+                    throw new IllegalStateException(codigo + (descripcion == null || descripcion.isBlank() ? "" : " " + descripcion));
+                }
+                conexion.commit();
+            } catch (RuntimeException ex) {
+                conexion.rollback();
+                throw ex;
+            }
+        } catch (RuntimeException ex) {
+            throw ex;
+        } catch (Exception ex) {
+            throw new IllegalStateException("No se pudo guardar el JSON del paquete. Compile GANADERO.SPR_GUARDAR_JSON_PAQUETE_WEB.", ex);
         }
     }
 
@@ -149,10 +179,37 @@ public final class AltaFacturaTercerosOracle implements AltaFacturaTerceros {
         llamada.setString(27, json.writeValueAsString(detalle(factura)));
         texto(llamada, 28, origen(emisor.codigoSistema()));
         texto(llamada, 29, factura.usuario());
-        llamada.registerOutParameter(30, Types.NUMERIC);
-        llamada.registerOutParameter(31, Types.NUMERIC);
-        llamada.registerOutParameter(32, Types.VARCHAR);
-        llamada.registerOutParameter(33, Types.VARCHAR);
+        boolean paquete = factura.feel() != null && factura.feel().envioPaquete();
+        boolean lote = factura.feel() != null && factura.feel().esLote();
+        texto(llamada, 30, paquete ? "C" : lote ? "M" : "P");
+        llamada.setInt(31, paquete ? 1 : 0);
+        llamada.setLong(32, paquete ? evento(factura) : 0);
+        if (paquete) texto(llamada, 33, fecha(factura));
+        else llamada.setNull(33, Types.VARCHAR);
+        llamada.setInt(34, lote ? 1 : 0);
+        llamada.setLong(35, lote ? nroLote(factura) : 0);
+        llamada.setInt(36, lote && factura.feel().ultFacturaLote() ? 1 : 0);
+        llamada.registerOutParameter(37, Types.NUMERIC);
+        llamada.registerOutParameter(38, Types.NUMERIC);
+        llamada.registerOutParameter(39, Types.VARCHAR);
+        llamada.registerOutParameter(40, Types.VARCHAR);
+    }
+
+    private static long nroLote(Factura factura) {
+        String id = factura.feel() == null ? null : factura.feel().idLoteErp();
+        if (id != null && id.trim().chars().allMatch(Character::isDigit)) return Long.parseLong(id.trim());
+        return 0;
+    }
+
+    private static long evento(Factura factura) {
+        String evento = factura.feel() == null ? null : factura.feel().eventoId();
+        if (evento == null || !evento.trim().matches("[0-9]+"))
+            throw new IllegalArgumentException("Falta el codigo del evento significativo");
+        return Long.parseLong(evento.trim());
+    }
+
+    private static String fecha(Factura factura) {
+        return factura.fecha().toLocalDateTime().format(java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss"));
     }
 
     private String origen(String codigoSistema) {

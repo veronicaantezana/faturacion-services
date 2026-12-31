@@ -18,20 +18,15 @@ public final class EmitirFactura {
     private final AltaFacturaWeb altaOracle;
     private final AltaFacturaTerceros altaTerceros;
     private final MapeoParametrosFeel mapeo;
-    private final NotificacionCorreoFactura correo;
-    private final MarcaCorreoEnviado marcaCorreo;
 
     public EmitirFactura(List<ReglaFactura> reglas, FacturaStore store, ProveedorFacturacion proveedor,
                          Factura.Emisor emisor, Clock clock, AltaFacturaWeb altaOracle,
-                         AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo,
-                         NotificacionCorreoFactura correo, MarcaCorreoEnviado marcaCorreo) {
+                         AltaFacturaTerceros altaTerceros, MapeoParametrosFeel mapeo) {
         this.reglas = reglas.stream().collect(Collectors.toUnmodifiableMap(ReglaFactura::tipo, Function.identity()));
         this.store = store; this.proveedor = proveedor; this.emisor = emisor; this.clock = clock;
         this.altaOracle = altaOracle;
         this.altaTerceros = altaTerceros;
         this.mapeo = mapeo;
-        this.correo = correo;
-        this.marcaCorreo = marcaCorreo;
     }
 
     public RegistroFactura emitir(String clave, SolicitudFactura solicitud) {
@@ -66,6 +61,9 @@ public final class EmitirFactura {
         RegistroFactura preparada = new RegistroFactura(factura, new ResultadoEmision(ResultadoEmision.Estado.PREPARADA,
                 proveedor.codigo(), proveedor.simulado(), null, "Preparada para envio", null, null, null, null, null));
         store.guardar(factura.id(), preparada);
+        if (solicitud.envioPaquete() || (solicitud.feel() != null && solicitud.feel().esLote())) {
+            return encolarEnvio(factura, alta, altaTercero, solicitud.envioPaquete());
+        }
         ResultadoEmision resultado;
         try { resultado = proveedor.emitir(factura); }
         catch (IllegalArgumentException ex) { throw ex; }
@@ -89,23 +87,29 @@ public final class EmitirFactura {
         }
         RegistroFactura registro = new RegistroFactura(factura, resultado, alta);
         store.guardar(factura.id(), registro);
-        if (correo.facturaEmitida(registro)) marcarCorreo(factura, alta);
+        // El correo lo publica CorreoPendienteJob cuando el SIN valida la factura con 908.
         return registro;
     }
 
-    private void marcarCorreo(Factura factura, AltaFacturaWeb.Resultado alta) {
-        try {
-            if (alta != null) {
-                marcaCorreo.marcar(alta.idComplemento(), "CI");
-                return;
-            }
-            String externo = factura.feel().idDocFiscalErp(factura.numero());
-            if (externo != null && externo.startsWith("T-"))
-                marcaCorreo.marcar(Long.parseLong(externo.substring(2)), "DFT");
-        } catch (RuntimeException ex) {
-            // La factura ya quedo emitida. El contador se puede completar en el siguiente ciclo.
-        }
+    private RegistroFactura encolarEnvio(Factura factura, AltaFacturaWeb.Resultado alta,
+                                         AltaFacturaTerceros.Resultado altaTercero, boolean paquete) {
+        if (alta == null && altaTercero == null)
+            throw new IllegalStateException(paquete
+                    ? "El envio por paquete necesita el alta en Oracle"
+                    : "El envio por lote necesita el alta en Oracle");
+        String jsonEnvio = proveedor.jsonSolicitud(factura);
+        if (altaTercero != null) altaTerceros.guardarJsonPaquete(altaTercero, jsonEnvio);
+        else altaOracle.guardarJsonPaquete(alta, jsonEnvio);
+        ResultadoEmision resultado = new ResultadoEmision(ResultadoEmision.Estado.ENCOLADA, proveedor.codigo(),
+                proveedor.simulado(), null, paquete
+                        ? "Factura encolada para envio por paquete"
+                        : "Factura encolada para envio por lote",
+                "application/json", jsonEnvio, null, null, null);
+        RegistroFactura registro = new RegistroFactura(factura, resultado, alta);
+        store.guardar(factura.id(), registro);
+        return registro;
     }
+
     public RegistroFactura consultar(UUID id) {
         return store.buscar(id).orElseThrow(() -> new FacturaNoEncontrada(id));
     }

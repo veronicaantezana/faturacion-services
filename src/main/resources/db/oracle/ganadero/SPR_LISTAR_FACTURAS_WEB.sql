@@ -6,15 +6,33 @@ CREATE OR REPLACE PROCEDURE GANADERO.SPR_LISTAR_FACTURAS_WEB (
     pInNitEmisor        IN VARCHAR2,
     pInAntesDe          IN NUMBER,
     pInAntesDeTerceros  IN NUMBER,
+    pInFechaDesde       IN VARCHAR2,
+    pInFechaHasta       IN VARCHAR2,
     pOutDatos           OUT SYS_REFCURSOR,
     pOutCodError OUT VARCHAR2,
     pOutDesError OUT VARCHAR2
 ) AS
-    lExcError EXCEPTION;
+    lExcError  EXCEPTION;
+    lDatDesde  DATE;
+    lDatHasta  DATE;
 BEGIN
     IF pInUsuario IS NULL OR TRIM(pInUsuario) IS NULL THEN
         pOutCodError := 'WEB005';
         pOutDesError := 'Falta el usuario del historial';
+        RAISE lExcError;
+    END IF;
+
+    lDatDesde := NULL;
+    lDatHasta := NULL;
+    IF pInFechaDesde IS NOT NULL AND TRIM(pInFechaDesde) IS NOT NULL THEN
+        lDatDesde := TO_DATE(TRIM(pInFechaDesde), 'YYYY-MM-DD');
+    END IF;
+    IF pInFechaHasta IS NOT NULL AND TRIM(pInFechaHasta) IS NOT NULL THEN
+        lDatHasta := TO_DATE(TRIM(pInFechaHasta), 'YYYY-MM-DD');
+    END IF;
+    IF lDatDesde IS NOT NULL AND lDatHasta IS NOT NULL AND lDatDesde > lDatHasta THEN
+        pOutCodError := 'WEB009';
+        pOutDesError := 'La fecha desde no puede ser posterior a la fecha hasta';
         RAISE lExcError;
     END IF;
 
@@ -81,6 +99,8 @@ BEGIN
                    AND (pInNitEmisor IS NULL OR TRIM(pInNitEmisor) IS NULL
                         OR TO_CHAR(c.NIT_EMISOR) = TRIM(pInNitEmisor))
                    AND (pInAntesDe IS NULL OR c.IDENTIFICADOR < pInAntesDe)
+                   AND (lDatDesde IS NULL OR TRUNC(c.FECHA_CREACION) >= lDatDesde)
+                   AND (lDatHasta IS NULL OR TRUNC(c.FECHA_CREACION) <= lDatHasta)
                  ORDER BY c.IDENTIFICADOR DESC
                  FETCH FIRST 50 ROWS ONLY
                        )
@@ -152,6 +172,8 @@ BEGIN
                    AND (pInNitEmisor IS NULL OR TRIM(pInNitEmisor) IS NULL
                         OR TO_CHAR(m.NIT_EMISOR) = TRIM(pInNitEmisor))
                    AND (pInAntesDeTerceros IS NULL OR m.IDENTIFICADOR < pInAntesDeTerceros)
+                   AND (lDatDesde IS NULL OR TRUNC(NVL(s.FECHA_CREACION, m.FECHA_PROCESO_ASIENTO)) >= lDatDesde)
+                   AND (lDatHasta IS NULL OR TRUNC(NVL(s.FECHA_CREACION, m.FECHA_PROCESO_ASIENTO)) <= lDatHasta)
                  ORDER BY m.IDENTIFICADOR DESC
                  FETCH FIRST 50 ROWS ONLY
                        )

@@ -20,7 +20,7 @@ public record FacturaEmitidaResponse(
         Integer codigoExcepcion, String cafc, String leyenda, String usuario, int codigoDocumentoSector,
         String modoEmision, String estado, boolean reversionAnulacionUtilizada, List<ItemEmitido> items,
         Long idComplemento, Long nroSolicitud, String mensajeEnvio, boolean enviadaFeel,
-        String codigoRecepcionSin) {
+        String codigoRecepcionSin, boolean encoladaPaquete) {
 
     public record ItemEmitido(String actividadEconomica, long codigoProductoSin, String codigoProducto,
                               String descripcion, BigDecimal cantidad, int unidadMedida, String unidadMedidaDescripcion,
@@ -57,7 +57,8 @@ public record FacturaEmitidaResponse(
                         linea.item().numeroSerie(), linea.item().numeroImei())).toList(),
                 registro.alta() == null ? null : registro.alta().idComplemento(),
                 registro.alta() == null ? null : registro.alta().nroSolicitud(),
-                emision.mensaje(), emision.enviadaAFeel(), codigoRecepcion(emision.respuestaJson()));
+                emision.mensaje(), emision.enviadaAFeel(), codigoRecepcion(emision.respuestaJson()),
+                emision.encoladaPaquete());
     }
 
     public static String codigoRecepcion(String cuerpo) {

@@ -3,6 +3,7 @@ package com.bga.facturacion_services.facturacion.infrastructure.correo;
 import com.bga.facturacion_services.facturacion.application.NotificacionCorreoFactura;
 import com.bga.facturacion_services.facturacion.application.RegistroFactura;
 import com.bga.facturacion_services.facturacion.application.ResultadoEmision;
+import com.bga.facturacion_services.facturacion.infrastructure.log.RegistroLog;
 import com.bga.facturacion_services.facturacion.infrastructure.pdf.FacturaPdf;
 import com.bga.facturacion_services.facturacion.infrastructure.provider.AnulacionFeelDatos;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -58,24 +59,34 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
     }
 
     @Override
-    public boolean facturaEmitida(RegistroFactura registro) {
-        if (registro.emision().estado() != ResultadoEmision.Estado.ACEPTADA) return false;
-        if (registro.emision().cuf() == null || registro.emision().cuf().isBlank()) return false;
-        String codigo = codigoValidado(registro);
+    public boolean disponible() {
+        return habilitado && !broker.isBlank() && !topic.isBlank() && !remitente.isBlank();
+    }
+
+    @Override
+    public Envio facturaEmitida(RegistroFactura registro) {
+        if (!disponible()) return Envio.FALLIDO;
+        if (registro.emision().estado() != ResultadoEmision.Estado.ACEPTADA) return Envio.OMITIDO;
+        if (registro.emision().cuf() == null || registro.emision().cuf().isBlank()) return Envio.OMITIDO;
+        if ("ANULADA".equals(registro.emision().mensaje())) return Envio.OMITIDO;
+        String destino = registro.factura().venta() == null ? null : registro.factura().venta().correo();
+        if (destino == null || destino.isBlank()) return Envio.OMITIDO;
+        String codigo = estadoSinActual(registro);
+        if (codigo == null || codigo.isBlank()) return Envio.FALLIDO;
         if (!"908".equals(codigo)) {
             log.info("Correo no publicado: la factura {} tiene estado SIN {} y solo se envia con 908",
-                    registro.factura().numero(), codigo == null ? "sin codigo" : codigo);
-            return false;
+                    registro.factura().numero(), RegistroLog.codigoSeguro(codigo));
+            return Envio.OMITIDO;
         }
-        return publicar(registro, asuntoEmision, CUERPO_EMISION);
+        return publicar(registro, asuntoEmision, CUERPO_EMISION) ? Envio.PUBLICADO : Envio.FALLIDO;
     }
 
     @Override
     public boolean facturaAnulada(RegistroFactura registro) {
-        String codigo = codigoAnulacion(registro);
+        String codigo = estadoSinActual(registro);
         if (!"905".equals(codigo)) {
             log.info("Correo no publicado: la factura {} tiene estado SIN {} y solo se envia con 905",
-                    registro.factura().numero(), codigo == null ? "sin codigo" : codigo);
+                    registro.factura().numero(), RegistroLog.codigoSeguro(codigo));
             return false;
         }
         return publicar(registro, asuntoAnulacion, CUERPO_ANULACION);
@@ -84,10 +95,10 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
     @Override
     public boolean facturaRevertida(RegistroFactura registro) {
         if (registro.emision().cuf() == null || registro.emision().cuf().isBlank()) return false;
-        String codigo = codigoAnulacion(registro);
+        String codigo = estadoSinActual(registro);
         if (!"907".equals(codigo)) {
             log.info("Correo no publicado: la factura {} tiene estado SIN {} y solo se envia con 907",
-                    registro.factura().numero(), codigo == null ? "sin codigo" : codigo);
+                    registro.factura().numero(), RegistroLog.codigoSeguro(codigo));
             return false;
         }
         return publicar(registro, ASUNTO_REVERSION, CUERPO_REVERSION);
@@ -124,7 +135,7 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
 
     private boolean publicar(RegistroFactura registro, String asunto, String html) {
         String destino = registro.factura().venta().correo();
-        if (!habilitado || broker.isBlank() || topic.isBlank() || remitente.isBlank()) {
+        if (!disponible()) {
             log.info("Correo no publicado: falta broker, topic o remitente");
             return false;
         }
@@ -146,65 +157,27 @@ public final class CorreoFacturaKafka implements NotificacionCorreoFactura {
             mensaje.put("fileName", "factura-" + numero + ".pdf");
             mensaje.put("fileBase64", Base64.getEncoder().encodeToString(pdf));
             enviar(String.valueOf(numero), json.writeValueAsString(mensaje));
-            log.info("Correo de la factura {} publicado en {}", numero, topic);
+            log.info("Correo de la factura {} publicado", numero);
             return true;
         } catch (Exception ex) {
-            log.warn("No se pudo publicar el correo de la factura {}: {}", numero, ex.getMessage());
+            log.error("No se pudo publicar el correo de la factura {}", numero, ex);
             return false;
         }
     }
 
-    private String codigoAnulacion(RegistroFactura registro) {
+    private String estadoSinActual(RegistroFactura registro) {
         if (estadoSin == null) return null;
         String leido = estadoSin.leer(registro.emision().referencia(), null);
         return leido == null ? null : leido.trim();
     }
 
-    private String codigoValidado(RegistroFactura registro) {
-        Integer recepcion = codigoRecepcion(registro.emision().respuestaJson());
-        if (recepcion != null && recepcion != 0) return String.valueOf(recepcion);
-        if (estadoSin == null) return null;
-        String idFeel = registro.emision().referencia();
-        String externo = idExterno(registro.emision().solicitud());
-        for (int intento = 0; intento < 20; intento++) {
-            String leido = estadoSin.leer(idFeel, externo);
-            if (leido != null && !leido.isBlank()) return leido.trim();
-            if (intento == 0)
-                log.info("Correo en espera: la factura {} aun no tiene codigo del SIN", registro.factura().numero());
-            try {
-                Thread.sleep(3_000);
-            } catch (InterruptedException ex) {
-                Thread.currentThread().interrupt();
-                return null;
-            }
-        }
-        return null;
-    }
-
-    private Integer codigoRecepcion(String cuerpo) {
-        JsonNode proceso = nodo(cuerpo, "proceso");
-        if (proceso == null || proceso.path("codigoRecepcion").isMissingNode() || proceso.path("codigoRecepcion").isNull())
-            return null;
-        JsonNode codigo = proceso.get("codigoRecepcion");
-        if (codigo.isNumber()) return codigo.intValue();
-        String texto = codigo.asText("").trim();
-        if (texto.isEmpty()) return null;
-        try { return Integer.valueOf(texto); }
-        catch (NumberFormatException ex) { return null; }
-    }
-
     private String idExterno(String solicitud) {
-        JsonNode raiz = nodo(solicitud, null);
-        if (raiz == null) return null;
-        String id = raiz.path("idDocFiscalERP").asText("").trim();
-        return id.isEmpty() ? null : id;
-    }
-
-    private JsonNode nodo(String cuerpo, String campo) {
-        if (cuerpo == null || cuerpo.isBlank()) return null;
+        if (solicitud == null || solicitud.isBlank()) return null;
         try {
-            JsonNode raiz = json.readTree(cuerpo);
-            return campo == null ? raiz : raiz.get(campo);
+            JsonNode raiz = json.readTree(solicitud);
+            if (raiz == null) return null;
+            String id = raiz.path("idDocFiscalERP").asText("").trim();
+            return id.isEmpty() ? null : id;
         } catch (Exception ex) {
             return null;
         }
